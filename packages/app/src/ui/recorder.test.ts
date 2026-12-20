@@ -44,15 +44,17 @@ describe('words while speaking', () => {
     expect(asked).toBe(2);
   });
 
-  it('gives up after one failure', async () => {
+  it('tries again after a failure, and gives up after three in a row', async () => {
     const { state, made } = recording();
     state.size = 10;
     state.heard = true;
     const write = vi.fn(() => Promise.reject(new Error('no')));
     liveWords(made, write, () => undefined);
     await vi.advanceTimersByTimeAsync(2000);
-    state.size = 20;
-    await vi.advanceTimersByTimeAsync(10_000);
-    expect(write).toHaveBeenCalledTimes(1);
+    for (let size = 20; size <= 100; size += 10) {
+      state.size = size;
+      await vi.advanceTimersByTimeAsync(6000);
+    }
+    expect(write).toHaveBeenCalledTimes(3);
   });
 });

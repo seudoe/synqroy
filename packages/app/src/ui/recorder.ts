@@ -106,12 +106,16 @@ export async function startRecorder(): Promise<Recorder> {
   };
 }
 
-const FIRST_PREVIEW_MS = 1500;
-const PREVIEW_EVERY_MS = 3000;
+const FIRST_PREVIEW_MS = 600;
+const PREVIEW_EVERY_MS = 1000;
+/** After a refusal or a lost connection, how long to wait and how often to try. */
+const RETRY_MS = 5000;
+const MAX_FAILURES = 3;
 
 /**
  * Shows the words while they are being said, by writing down the recording so far now and then.
- * One at a time, and it gives up quietly after a failure: the finished recording is what counts.
+ * One at a time. It waits after a failure and gives up quietly after several in a row: the
+ * finished recording is what counts.
  * Returns the way to stop.
  */
 export function liveWords(
@@ -122,6 +126,7 @@ export function liveWords(
   let over = false;
   let busy = false;
   let sent = 0;
+  let failures = 0;
   let due = Date.now() + FIRST_PREVIEW_MS;
   const timer = setInterval(() => {
     if (busy || Date.now() < due) return;
@@ -132,13 +137,18 @@ export function liveWords(
     due = Date.now() + PREVIEW_EVERY_MS;
     write(sound)
       .then((words) => {
+        failures = 0;
         if (!over && words !== '') show(words);
       })
-      .catch(stop)
+      .catch(() => {
+        failures += 1;
+        due = Date.now() + RETRY_MS;
+        if (failures >= MAX_FAILURES) stop();
+      })
       .finally(() => {
         busy = false;
       });
-  }, 250);
+  }, 200);
   function stop(): void {
     over = true;
     clearInterval(timer);

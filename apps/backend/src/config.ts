@@ -72,8 +72,8 @@ const EnvSchema = z.object({
   AI_DAILY_ASSISTANT: count(50),
   AI_DAILY_CAPTURE: count(20),
   AI_DAILY_VOICE: count(100),
-  /** Previews of speech while it is still being said; one roughly every three seconds. */
-  AI_DAILY_VOICE_LIVE: count(600),
+  /** Previews of speech while it is still being said; one roughly every second. */
+  AI_DAILY_VOICE_LIVE: count(1800),
   AI_DAILY_EXTENSION: count(20),
   AI_DAILY_ALL_USERS: count(2000),
 });

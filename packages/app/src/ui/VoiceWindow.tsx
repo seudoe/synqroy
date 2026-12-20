@@ -1,5 +1,5 @@
 /**
- * The small window behind Ctrl+Alt+A: speak, check the words, send them to the assistant. What
+ * The small window behind Ctrl+Alt+A: speak, watch the words, press Enter to send them. What
  * the assistant wants to change is asked for here, with the same cards as in the app.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -57,9 +57,39 @@ export function VoiceWindow(): ReactNode {
   const usable = state?.status === 'ready' && !state.needsNotice && state.voice;
   const busy = sending || view?.busy === true;
 
+  const read = useCallback((id: string) => {
+    void attempt(async () => {
+      setView(await unwrap(api.assistant.thread({ id })));
+      setPartial('');
+    });
+  }, []);
+
+  const send = (said = draft): void => {
+    const text = said.trim();
+    if (text === '' || busy || !usable) return;
+    setSending(true);
+    setDraft('');
+    void (async () => {
+      try {
+        const made = await unwrap(api.assistant.send({ threadId, text }));
+        setThreadId(made.threadId);
+        read(made.threadId);
+      } catch (e) {
+        setDraft(text);
+        reportError(e, t('ai.sendFailed'));
+      } finally {
+        setSending(false);
+      }
+    })();
+  };
+
+  /** Enter was pressed while speaking: send as soon as the words are in. */
+  const sendAfter = useRef(false);
   const voice = useVoice((words) => {
-    setDraft((before) => (before.trim() === '' ? words : `${before.trimEnd()} ${words}`));
+    const text = [draft.trim(), words].filter(Boolean).join(' ');
+    setDraft(text);
     box.current?.focus();
+    if (sendAfter.current) send(text);
   });
   const { toggle, cancel, phase } = voice;
 
@@ -80,13 +110,6 @@ export function VoiceWindow(): ReactNode {
     });
   }, [toggle, cancel, look]);
 
-  const read = useCallback((id: string) => {
-    void attempt(async () => {
-      setView(await unwrap(api.assistant.thread({ id })));
-      setPartial('');
-    });
-  }, []);
-
   useEffect(() => {
     if (threadId !== null) read(threadId);
     return api.onEvent((e) => {
@@ -103,24 +126,9 @@ export function VoiceWindow(): ReactNode {
     });
   }, [threadId, read, phase, usable, busy, toggle]);
 
-  const send = (): void => {
-    const text = draft.trim();
-    if (text === '' || busy || !usable) return;
-    setSending(true);
-    setDraft('');
-    void (async () => {
-      try {
-        const made = await unwrap(api.assistant.send({ threadId, text }));
-        setThreadId(made.threadId);
-        read(made.threadId);
-      } catch (e) {
-        setDraft(text);
-        reportError(e, t('ai.sendFailed'));
-      } finally {
-        setSending(false);
-      }
-    })();
-  };
+  useEffect(() => {
+    if (phase === 'idle') sendAfter.current = false;
+  }, [phase]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -129,6 +137,7 @@ export function VoiceWindow(): ReactNode {
         // Not also the box's Enter, which would send what was there before.
         e.preventDefault();
         e.stopPropagation();
+        sendAfter.current = true;
         toggle();
       }
     };
@@ -243,7 +252,9 @@ export function VoiceWindow(): ReactNode {
               <Button
                 variant="primary"
                 isDisabled={!usable || busy || draft.trim() === ''}
-                onPress={send}
+                onPress={() => {
+                  send();
+                }}
               >
                 {t('ai.send')}
               </Button>

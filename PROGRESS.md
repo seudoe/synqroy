@@ -1557,7 +1557,7 @@ desktop app, the web app and local server files start empty under the new names.
   controller writes it down once, joins it to the typed instruction and shows "You said". Offline, the sound waits
   encrypted with the picture. Silence is not sent.
 - `voiceShell.ts` + `VoiceWindow.tsx`: Ctrl+Alt+A (or the tray, or `--voice`) opens a small window that records at
-  once; the words wait for Enter; answers and Apply/Discard cards show there. It may call only `assistant.*`.
+  once; Enter sends what was said; answers and Apply/Discard cards show there. It may call only `assistant.*`.
 
 **Errors and fixes**
 
@@ -1572,9 +1572,10 @@ desktop app, the web app and local server files start empty under the new names.
 
 ## Live words while speaking (2026-12-20)
 
-**Built:** every 3 seconds the recording so far is written down and shown (voice window, Assistant tab, capture
-overlay); the finished recording replaces it. Previews have their own daily limit (`AI_DAILY_VOICE_LIVE`, 600) and do
-not count towards the all-users pause. A failed preview stops the previews only.
+**Built:** every second the recording so far is written down and shown (voice window, Assistant tab, capture
+overlay); the finished recording replaces it. Previews have their own daily limit (`AI_DAILY_VOICE_LIVE`, 1800) and do
+not count towards the all-users pause. Three failed previews in a row stop the previews only. In the voice window
+one Enter sends what was said (the shortcut pressed again stops and leaves the text to edit).
 
 **Left:** the server must be redeployed (an older one refuses `live`, so no words show until the end). Groq's free
 rate limit is about 20 requests a minute for everyone together; a real streaming service would be needed beyond that.
