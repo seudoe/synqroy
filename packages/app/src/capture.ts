@@ -93,6 +93,8 @@ export interface OverlayInit {
   readonly height: number;
   readonly mode: 'screen' | 'preview';
   readonly provider: string | null;
+  /** Whether speech can be taken and written down. */
+  readonly voice: boolean;
 }
 
 export type OverlayResult =
@@ -101,6 +103,8 @@ export type OverlayResult =
       readonly area: Box;
       readonly redactions: readonly Box[];
       readonly instruction?: string;
+      /** What was said while choosing: base64 WebM. */
+      readonly audio?: string;
     }
   | { readonly kind: 'cancel' };
 

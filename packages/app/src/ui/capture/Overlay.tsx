@@ -3,8 +3,11 @@ import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from '
 import { Button } from '@synqroy/ui-kit';
 import type { Box, CaptureBridge, OverlayInit } from '../../capture.js';
 import { t } from '../i18n.js';
+import { base64, startRecorder, type Recorder } from '../recorder.js';
 
 const MIN_EDGE = 16;
+/** Speech beyond this is not taken: it would be too much to send. */
+const MAX_SECONDS = 90;
 const WHOLE: Box = { x: 0, y: 0, width: 1, height: 1 };
 
 interface Point {
@@ -48,6 +51,52 @@ export function Overlay({
   const [instruction, setInstruction] = useState('');
   const [drag, setDrag] = useState<{ from: Point; box: Box }>();
   const surface = useRef<HTMLDivElement>(null);
+  const [voice, setVoice] = useState<'waiting' | 'recording' | 'muted' | 'full' | 'failed'>(
+    'waiting',
+  );
+  const [seconds, setSeconds] = useState(0);
+  const elapsed = useRef(0);
+  const recorder = useRef<Promise<Recorder | undefined> | undefined>(undefined);
+  const sent = useRef(false);
+
+  /** Starts once, with the first area; later changes to the area leave it running. */
+  const listen = (): void => {
+    if (!init.voice || recorder.current !== undefined) return;
+    setVoice('recording');
+    recorder.current = startRecorder().catch(() => {
+      setVoice('failed');
+      return undefined;
+    });
+  };
+  const mute = (): void => {
+    const next = voice === 'muted' ? 'recording' : 'muted';
+    setVoice(next);
+    void recorder.current?.then((r) => {
+      if (next === 'muted') r?.pause();
+      else r?.resume();
+    });
+  };
+
+  useEffect(() => {
+    if (voice !== 'recording') return undefined;
+    const timer = setInterval(() => {
+      elapsed.current += 1;
+      setSeconds(elapsed.current);
+      if (elapsed.current < MAX_SECONDS) return;
+      setVoice('full');
+      void recorder.current?.then((r) => r?.pause());
+    }, 1000);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [voice]);
+  // The window closing must not leave the microphone on.
+  useEffect(
+    () => () => {
+      void recorder.current?.then((r) => r?.cancel());
+    },
+    [],
+  );
 
   const bigEnough =
     area !== undefined &&
@@ -55,14 +104,23 @@ export function Overlay({
     area.height * init.height >= MIN_EDGE;
 
   const send = (box: Box): void => {
-    void bridge.done({
-      kind: 'send',
-      area: box,
-      redactions: [...redactions],
-      ...(instruction.trim() === '' ? {} : { instruction: instruction.trim() }),
-    });
+    if (sent.current) return;
+    sent.current = true;
+    void (async () => {
+      const made = await (await recorder.current)?.stop();
+      recorder.current = undefined;
+      const audio = made?.heard === true ? await base64(made.sound) : undefined;
+      await bridge.done({
+        kind: 'send',
+        area: box,
+        redactions: [...redactions],
+        ...(instruction.trim() === '' ? {} : { instruction: instruction.trim() }),
+        ...(audio === undefined ? {} : { audio }),
+      });
+    })();
   };
   const cancel = (): void => {
+    void recorder.current?.then((r) => r?.cancel());
     void bridge.done({ kind: 'cancel' });
   };
 
@@ -82,6 +140,7 @@ export function Overlay({
         const step = e.shiftKey ? 10 : 1;
         const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
         const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+        listen();
         setArea((box) => {
           const b = box ?? { x: 0.25, y: 0.25, width: 0.5, height: 0.5 };
           return {
@@ -150,7 +209,10 @@ export function Overlay({
           setDrag(undefined);
           if (box.width * init.width < 2 || box.height * init.height < 2) return;
           if (redacting) setRedactions((all) => [...all, box]);
-          else setArea(box);
+          else {
+            setArea(box);
+            listen();
+          }
         }}
       >
         <img
@@ -220,6 +282,11 @@ export function Overlay({
             }}
             style={{ minInlineSize: 220, padding: '4px 8px', borderRadius: 6 }}
           />
+          {(voice === 'recording' || voice === 'muted') && (
+            <Button variant={voice === 'muted' ? 'primary' : 'secondary'} onPress={mute}>
+              {voice === 'muted' ? t('capture.unmute') : t('capture.mute')}
+            </Button>
+          )}
           <Button
             variant="secondary"
             onPress={() => {
@@ -241,8 +308,24 @@ export function Overlay({
             {t('capture.cancel')}
           </Button>
         </div>
+        {voice !== 'waiting' && (
+          <div role="status">
+            {voice === 'failed'
+              ? t('capture.noMic')
+              : t(
+                  voice === 'recording'
+                    ? 'capture.listening'
+                    : voice === 'muted'
+                      ? 'capture.muted'
+                      : 'capture.voiceFull',
+                  { seconds },
+                )}
+          </div>
+        )}
         <div style={{ opacity: 0.8, textAlign: 'center' }}>
-          {t('capture.privacy', { provider: init.provider ?? t('capture.server') })}
+          {t(init.voice ? 'capture.privacyVoice' : 'capture.privacy', {
+            provider: init.provider ?? t('capture.server'),
+          })}
         </div>
         <div style={{ opacity: 0.6 }}>
           {shown === undefined

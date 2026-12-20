@@ -8,6 +8,8 @@ export interface CaptureRequest {
   readonly image?: string;
   readonly text?: string;
   readonly instruction?: string;
+  /** Speech not written down yet: base64 WebM. */
+  readonly audio?: string;
   /** When it was captured. */
   readonly at: string;
 }

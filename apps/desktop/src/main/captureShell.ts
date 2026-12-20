@@ -40,6 +40,8 @@ export interface ShellDeps {
   readonly preload: string;
   /** Who reads captures, for the privacy line; `null` when not known. */
   readonly provider: () => string | null;
+  /** Whether speech can be written down right now. */
+  readonly voice: () => boolean;
   readonly openSignIn: () => void;
   /** Only the everyday app takes the global shortcut. */
   readonly useShortcut: boolean;
@@ -134,10 +136,19 @@ export class CaptureShell {
       const parsed = OverlayResultSchema.safeParse(raw);
       const overlay = this.overlayFor(event);
       if (overlay === undefined || !parsed.success) return;
-      const { instruction, ...result } = { instruction: undefined, ...parsed.data };
-      overlay.done(
-        result.kind === 'send' && instruction !== undefined ? { ...result, instruction } : result,
-      );
+      const data = parsed.data;
+      if (data.kind === 'cancel') {
+        overlay.done(data);
+        return;
+      }
+      const { kind, area, redactions, instruction, audio } = data;
+      overlay.done({
+        kind,
+        area,
+        redactions,
+        ...(instruction === undefined ? {} : { instruction }),
+        ...(audio === undefined ? {} : { audio }),
+      });
     });
     ipcMain.handle('capture-ui:command', async (event, raw: unknown) => {
       const parsed = CardCommandSchema.safeParse(raw);
@@ -271,6 +282,7 @@ export class CaptureShell {
             height: size.height,
             mode: frame.mode,
             provider: this.deps.provider(),
+            voice: this.deps.voice(),
           },
           done: (result) => {
             resolve({ result, image: frame.image });
@@ -308,6 +320,7 @@ export class CaptureShell {
       ...(result.instruction === undefined || result.instruction.trim() === ''
         ? {}
         : { instruction: result.instruction.trim() }),
+      ...(result.audio === undefined ? {} : { audio: result.audio }),
     });
   }
 

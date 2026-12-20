@@ -12,6 +12,7 @@ export const OverlayResultSchema = z.discriminatedUnion('kind', [
     area: Box,
     redactions: z.array(Box).max(50),
     instruction,
+    audio: z.string().min(1).max(3_000_000).optional(),
   }),
 ]);
 

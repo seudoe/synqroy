@@ -177,6 +177,7 @@ interface Rig {
   store: CaptureStore;
   top(): CardSection;
   signedIn: boolean;
+  transcribe: ApiClient['aiTranscribe'];
 }
 
 function rig(entries: ReviewEntry[] = [], extra: Partial<CaptureDeps> = {}): Rig {
@@ -189,6 +190,7 @@ function rig(entries: ReviewEntry[] = [], extra: Partial<CaptureDeps> = {}): Rig
     answers: [],
     store,
     signedIn: true,
+    transcribe: () => Promise.resolve({ text: ' put it in Career ' }),
     top: () => {
       const s = r.controller.view().sections[0];
       if (s === undefined) throw new Error('no section');
@@ -196,7 +198,8 @@ function rig(entries: ReviewEntry[] = [], extra: Partial<CaptureDeps> = {}): Rig
     },
     controller: undefined as never,
   };
-  const api: Pick<ApiClient, 'aiExtract'> = {
+  const api: Pick<ApiClient, 'aiExtract' | 'aiTranscribe'> = {
+    aiTranscribe: (audio, mime) => r.transcribe(audio, mime),
     aiExtract: async (body, signal, onWorking) => {
       r.sent.push(body);
       const next = r.answers.shift();
@@ -249,6 +252,42 @@ const ok =
   () =>
     Promise.resolve({ data });
 const text = { source: 'text' as const, text: 'Hack night 20 Dec', at: NOW };
+
+describe('speech with a capture', () => {
+  const spoken = { ...text, instruction: 'tonight', audio: 'c291bmQ=' };
+
+  it('is written down once, joined to what was typed, and shown', async () => {
+    const r = rig([entry('A')]);
+    let heard = 0;
+    r.transcribe = () => {
+      heard += 1;
+      return Promise.resolve({ text: ' put it in Career ' });
+    };
+    await r.controller.submit(spoken);
+    expect(r.sent[0]?.text).toContain('<instruction>tonight. put it in Career</instruction>');
+    expect(r.top().message).toContain('You said: “put it in Career”');
+    expect(heard).toBe(1);
+  });
+
+  it('waits with the picture while offline', async () => {
+    const r = rig();
+    r.transcribe = () => Promise.reject(new ApiError(0, 'OFFLINE', 'x'));
+    await r.controller.submit(spoken);
+    expect(r.sent).toHaveLength(0);
+    expect((await r.controller.state(false)).queued).toHaveLength(1);
+    r.transcribe = () => Promise.resolve({ text: 'later' });
+    await r.controller.drain();
+    expect(r.sent[0]?.text).toContain('<instruction>tonight. later</instruction>');
+  });
+
+  it('reads the picture anyway when the words cannot be written down', async () => {
+    const r = rig([entry('A')]);
+    r.transcribe = () => Promise.reject(new ApiError(503, 'AI_CAPABILITY_UNAVAILABLE', 'x'));
+    await r.controller.submit(spoken);
+    expect(r.sent[0]?.text).toContain('<instruction>tonight</instruction>');
+    expect(r.top().message).toContain('could not be written down');
+  });
+});
 
 describe('running a capture', () => {
   it('sends the content with context, and adds only what is clicked', async () => {

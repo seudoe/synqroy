@@ -330,11 +330,13 @@ function createCapture(
   mkdirSync(dir, { recursive: true });
   const store = new CaptureStore(join(dir, 'capture.json'), Date.now);
   let provider: string | null = null;
+  let voiceOffered = true;
   const lookUpProvider = (): void => {
     void accounts
       .api()
       ?.aiInfo()
       .then((info) => {
+        voiceOffered = info.voice === true;
         provider = (info.providers.find((p) => p.vision) ?? info.providers[0])?.id ?? null;
       })
       .catch(() => undefined);
@@ -371,6 +373,7 @@ function createCapture(
       lookUpProvider();
       return provider;
     },
+    voice: () => accounts.api() !== undefined && voiceOffered,
     openSignIn: () => {
       showMainWindow();
       send('synqroy:event', { type: 'navigate', payload: 'synqroy://settings/account' });

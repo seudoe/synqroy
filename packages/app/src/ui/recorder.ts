@@ -1,0 +1,107 @@
+/** The microphone, for every place that takes speech: record, pause, and say how loud it is. */
+
+/** Below this the room was silent; a speech model tends to make words up from silence. */
+export const HEARD_LEVEL = 0.01;
+
+export interface Recording {
+  readonly sound: Blob;
+  /** Whether anything louder than a quiet room came in. */
+  readonly heard: boolean;
+}
+
+export interface Recorder {
+  /** How loud the last moment was, from 0 to 1. */
+  level(): number;
+  pause(): void;
+  resume(): void;
+  stop(): Promise<Recording>;
+  cancel(): void;
+}
+
+/** Throws when there is no microphone or it was refused. */
+export async function startRecorder(): Promise<Recorder> {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  const release = (): void => {
+    for (const track of stream.getTracks()) track.stop();
+  };
+  let made: MediaRecorder;
+  try {
+    // Small enough that a minute and a half stays under what may be sent.
+    made = new MediaRecorder(stream, { mimeType: 'audio/webm', audioBitsPerSecond: 32_000 });
+  } catch (e) {
+    release();
+    throw e;
+  }
+  const parts: Blob[] = [];
+  made.ondataavailable = (e) => {
+    parts.push(e.data);
+  };
+
+  // Without a meter, assume there was something to hear.
+  let peak = 0;
+  let meter: { context: AudioContext; analyser: AnalyserNode } | undefined;
+  try {
+    const context = new AudioContext();
+    const analyser = context.createAnalyser();
+    analyser.fftSize = 1024;
+    context.createMediaStreamSource(stream).connect(analyser);
+    meter = { context, analyser };
+  } catch {
+    peak = 1;
+  }
+  const samples = new Float32Array(1024);
+  const level = (): number => {
+    if (meter === undefined || made.state !== 'recording') return 0;
+    meter.analyser.getFloatTimeDomainData(samples);
+    let sum = 0;
+    for (const x of samples) sum += x * x;
+    const now = Math.sqrt(sum / samples.length);
+    peak = Math.max(peak, now);
+    return Math.min(1, now);
+  };
+  // Looked at even when nothing draws it, so `heard` is right.
+  const watch = setInterval(level, 100);
+
+  const end = (): void => {
+    clearInterval(watch);
+    release();
+    void meter?.context.close();
+  };
+
+  made.start();
+  return {
+    level,
+    pause: () => {
+      if (made.state === 'recording') made.pause();
+    },
+    resume: () => {
+      if (made.state === 'paused') made.resume();
+    },
+    stop: () =>
+      new Promise((resolve) => {
+        const finish = (): void => {
+          end();
+          resolve({ sound: new Blob(parts, { type: 'audio/webm' }), heard: peak >= HEARD_LEVEL });
+        };
+        if (made.state === 'inactive') finish();
+        else {
+          made.onstop = finish;
+          made.stop();
+        }
+      }),
+    cancel: () => {
+      made.ondataavailable = null;
+      if (made.state !== 'inactive') made.stop();
+      end();
+    },
+  };
+}
+
+export async function base64(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(text);
+}

@@ -23,7 +23,7 @@ import type { CaptureStore } from './store.js';
 
 export interface CaptureDeps {
   /** `undefined` while signed out. */
-  api(): Pick<ApiClient, 'aiExtract'> | undefined;
+  api(): Pick<ApiClient, 'aiExtract' | 'aiTranscribe'> | undefined;
   data(op: 'review' | 'folders' | 'add' | 'undo', args: unknown): Promise<IpcResult<unknown>>;
   queue: CaptureQueue;
   store: CaptureStore;
@@ -50,6 +50,8 @@ interface Section {
   request?: CaptureRequest;
   queueId?: string;
   abort?: AbortController;
+  /** What was said, or why it is missing; shown with the finds. */
+  spoken?: string;
 }
 
 export interface CommandOutcome {
@@ -249,7 +251,7 @@ export class CaptureController {
   }
 
   private async read(section: Section): Promise<boolean> {
-    const request = section.request;
+    let request = section.request;
     if (request === undefined) return false;
     const api = this.deps.api();
     section.state = 'reading';
@@ -284,22 +286,27 @@ export class CaptureController {
     };
     const context = this.deps.context();
     const local = Temporal.Instant.from(context.now).toZonedDateTimeISO(context.zone);
-    const body = {
-      schema: CAPTURE_JSON_SCHEMA,
-      text: captureMessage({
-        context: {
-          now: local.toString({ smallestUnit: 'minute', timeZoneName: 'never' }),
-          today: local.toLocaleString('en-US', { weekday: 'long' }),
-          zone: context.zone,
-          locale: context.locale,
-          weekStart: context.weekStart,
-        },
-        ...(request.instruction === undefined ? {} : { instruction: request.instruction }),
-        ...(request.text === undefined ? {} : { text: request.text }),
-      }),
-      ...(request.image === undefined ? {} : { image: request.image }),
-    };
     try {
+      // Waited for only when there is speech, so that a cancel straight away still finds the reading.
+      if (request.audio !== undefined) {
+        request = await this.writeDown(section, request, api, abort.signal);
+        if (!this.sections.includes(section)) return false;
+      }
+      const body = {
+        schema: CAPTURE_JSON_SCHEMA,
+        text: captureMessage({
+          context: {
+            now: local.toString({ smallestUnit: 'minute', timeZoneName: 'never' }),
+            today: local.toLocaleString('en-US', { weekday: 'long' }),
+            zone: context.zone,
+            locale: context.locale,
+            weekStart: context.weekStart,
+          },
+          ...(request.instruction === undefined ? {} : { instruction: request.instruction }),
+          ...(request.text === undefined ? {} : { text: request.text }),
+        }),
+        ...(request.image === undefined ? {} : { image: request.image }),
+      };
       let result: Review = { kind: 'unreadable' };
       // One more try when the model answers with something that is not the shape asked for.
       for (let attempt = 0; attempt < 2 && result.kind === 'unreadable'; attempt++) {
@@ -331,6 +338,48 @@ export class CaptureController {
     }
   }
 
+  /**
+   * Turns speech into part of the instruction, once: a retry does not send the sound again. A
+   * connection or sign-in problem is thrown, so the sound waits with the picture.
+   */
+  private async writeDown(
+    section: Section,
+    request: CaptureRequest,
+    api: Pick<ApiClient, 'aiTranscribe'>,
+    signal: AbortSignal,
+  ): Promise<CaptureRequest> {
+    const { audio, ...rest } = request;
+    if (audio === undefined) return request;
+    let words = '';
+    try {
+      words = (
+        await Promise.race([
+          api.aiTranscribe(audio, 'audio/webm'),
+          new Promise<never>((_, reject) => {
+            signal.addEventListener('abort', () => {
+              reject(new ApiError(0, 'OFFLINE', 'Gave up waiting.'));
+            });
+          }),
+        ])
+      ).text.trim();
+      if (words !== '') section.spoken = `You said: “${words}”`;
+    } catch (e) {
+      const waits =
+        signal.aborted ||
+        (e instanceof ApiError &&
+          (e.code === 'OFFLINE' || e.code === 'SESSION_ENDED' || e.status === 401));
+      if (waits) throw e;
+      section.spoken = 'What you said could not be written down, so it was left out.';
+    }
+    const instruction = [rest.instruction, words]
+      .filter((x) => x !== undefined && x !== '')
+      .join('. ')
+      .slice(0, 500);
+    const written = instruction === '' ? rest : { ...rest, instruction };
+    section.request = written;
+    return written;
+  }
+
   private show(section: Section, result: Review): void {
     const again: CardAction[] =
       section.source === 'screen' ? ['instruct', 'recapture'] : ['instruct'];
@@ -354,6 +403,9 @@ export class CaptureController {
       this.folders = result.folders;
       // The picture has been read; it is not kept.
       delete section.request;
+    }
+    if (section.spoken !== undefined) {
+      section.message = [section.spoken, section.message].filter(Boolean).join(' ');
     }
     this.record(section, result.kind === 'unreadable' ? 'unreadable' : section.state);
     this.changed();
