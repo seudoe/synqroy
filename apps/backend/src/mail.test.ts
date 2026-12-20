@@ -47,7 +47,7 @@ describe('mail', () => {
     await expect(failing(new Error('Invalid login: 535'))).rejects.toThrow(/535$/);
     await expect(
       failing(Object.assign(new Error('Connection timeout'), { code: 'ETIMEDOUT' })),
-    ).rejects.toThrow('2525');
+    ).rejects.toThrow('no SYNQROY_GMAIL_REFRESH_TOKEN, GOOGLE_CLIENT_ID');
     const unset = mailerFor(
       config({ SYNQROY_HOST: '0.0.0.0', SYNQROY_PUBLIC_URL: 'https://k.example.com' }),
     );

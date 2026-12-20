@@ -22,11 +22,17 @@ const SUBJECTS = {
   admin: 'Your Synqroy admin code',
 } as const;
 
-const hasGmail = (config: Config): boolean =>
-  config.SYNQROY_GMAIL_REFRESH_TOKEN !== undefined &&
-  config.GOOGLE_CLIENT_ID !== undefined &&
-  config.GOOGLE_CLIENT_SECRET !== undefined &&
-  config.SYNQROY_MAIL_FROM !== undefined;
+const GMAIL_SETTINGS = [
+  'SYNQROY_GMAIL_REFRESH_TOKEN',
+  'GOOGLE_CLIENT_ID',
+  'GOOGLE_CLIENT_SECRET',
+  'SYNQROY_MAIL_FROM',
+] as const;
+
+const gmailMissing = (config: Config): string[] =>
+  GMAIL_SETTINGS.filter((name) => config[name] === undefined);
+
+const hasGmail = (config: Config): boolean => gmailMissing(config).length === 0;
 
 const hasSmtp = (config: Config): boolean =>
   config.SYNQROY_SMTP_HOST !== undefined &&
@@ -108,14 +114,18 @@ export class MailError extends Error {
   override readonly name = 'MailError';
 }
 
-const BLOCKED =
-  ' This host may block mail ports: Render’s free plan blocks 465 and 587. Use the Gmail API (SYNQROY_GMAIL_REFRESH_TOKEN) or a provider on port 2525.';
+const BLOCKED = ' This host may block mail ports: Render’s free plan blocks 465 and 587.';
 
-function reason(error: unknown): string {
+function reason(error: unknown, config: Config): string {
   const code = (error as { code?: unknown }).code;
   const message = error instanceof Error ? error.message : String(error);
   const unreachable = ['ETIMEDOUT', 'ECONNECTION', 'ESOCKET'].includes(String(code));
-  return unreachable || /timeout/i.test(message) ? `${message}.${BLOCKED}` : message;
+  if (!unreachable && !/timeout/i.test(message)) return message;
+  const missing = gmailMissing(config);
+  // Say why SMTP was tried at all: one absent setting turns the Gmail API off.
+  const gmail =
+    missing.length === 0 ? '' : ` The Gmail API is off: this server has no ${missing.join(', ')}.`;
+  return `${message}.${BLOCKED}${gmail}`;
 }
 
 /**
@@ -151,7 +161,7 @@ export function mailerFor(
     } catch (error) {
       log('A sign-in mail could not be sent:', error instanceof Error ? error.message : error);
       // People and developers get the same reply either way; an admin is told why.
-      if (purpose === 'admin') throw new MailError(reason(error));
+      if (purpose === 'admin') throw new MailError(reason(error, config));
     }
   };
 }
