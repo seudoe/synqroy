@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { loadConfig } from './config.js';
-import { hasMailService, mailerFor, type Message } from './mail.js';
+import { hasMailService, mailerFor, mailServiceName, type Message } from './mail.js';
 
 const config = (env: Record<string, string>) =>
   loadConfig({ SYNQROY_DATA_DIR: 'data/test-mail', ...env });
@@ -64,5 +64,51 @@ describe('mail', () => {
         '1',
       ),
     ).not.toThrow();
+  });
+
+  it('sends by the Gmail API over HTTPS when a refresh token is set', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const c = config({
+      ...SMTP,
+      GOOGLE_CLIENT_ID: 'id',
+      GOOGLE_CLIENT_SECRET: 'secret',
+      SYNQROY_GMAIL_REFRESH_TOKEN: 'refresh',
+      SYNQROY_MAIL_FROM: 'Synqroy <hi@example.com>',
+    });
+    expect(mailServiceName(c)).toBe('the Gmail API');
+    const calls: [string, RequestInit][] = [];
+    const answer =
+      (send: Response): typeof fetch =>
+      (url, init) => {
+        calls.push([url as string, init ?? {}]);
+        return Promise.resolve(
+          (url as string).includes('/token')
+            ? Response.json({ access_token: 'access' })
+            : send.clone(),
+        );
+      };
+    await mailerFor(c, undefined, answer(Response.json({ id: '1' })))('me@example.com', '654321');
+    expect(calls.map(([url]) => new URL(url).host)).toEqual([
+      'oauth2.googleapis.com',
+      'gmail.googleapis.com',
+    ]);
+    expect((calls[0]?.[1].body as URLSearchParams).get('refresh_token')).toBe('refresh');
+    expect(calls[1]?.[1].headers).toMatchObject({ authorization: 'Bearer access' });
+    const { raw } = JSON.parse(calls[1]?.[1].body as string) as { raw: string };
+    const message = Buffer.from(raw, 'base64url').toString();
+    expect(message).toContain('From: Synqroy <hi@example.com>');
+    expect(message).toContain('To: me@example.com');
+    expect(message).toContain('654321');
+
+    const refused = Response.json({ error: { message: 'no scope' } }, { status: 403 });
+    await expect(
+      mailerFor(c, undefined, answer(refused))('me@example.com', '1', 'admin'),
+    ).rejects.toThrow('403 no scope');
+    const expired: typeof fetch = () =>
+      Promise.resolve(Response.json({ error: 'invalid_grant' }, { status: 400 }));
+    await expect(mailerFor(c, undefined, expired)('me@example.com', '1', 'admin')).rejects.toThrow(
+      'invalid_grant',
+    );
+    log.mockRestore();
   });
 });

@@ -60,6 +60,8 @@ const EnvSchema = z.object({
   SYNQROY_SMTP_USER: optional,
   SYNQROY_SMTP_PASSWORD: optional,
   SYNQROY_MAIL_FROM: optional,
+  /** Lets the Google client above send mail by the Gmail API; used instead of SMTP. */
+  SYNQROY_GMAIL_REFRESH_TOKEN: optional,
   GROQ_API_KEY: optional,
   GROQ_API_KEYS: optional,
   GROQ_MODEL: z.string().default('openai/gpt-oss-120b'),

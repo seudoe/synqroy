@@ -1,4 +1,7 @@
-/** Sends the sign-in codes: through the mail service in the settings, else as the server can. */
+/**
+ * Sends the sign-in codes: by the Gmail API or the mail service in the settings, else as the server
+ * can. The Gmail API goes over HTTPS, so it works on hosts that block the SMTP ports.
+ */
 import nodemailer from 'nodemailer';
 import type { Config } from './config.js';
 import { consoleMailer, type Mailer } from './auth.js';
@@ -19,11 +22,86 @@ const SUBJECTS = {
   admin: 'Your Synqroy admin code',
 } as const;
 
-/** Whether the settings name a mail service. */
-export const hasMailService = (config: Config): boolean =>
+const hasGmail = (config: Config): boolean =>
+  config.SYNQROY_GMAIL_REFRESH_TOKEN !== undefined &&
+  config.GOOGLE_CLIENT_ID !== undefined &&
+  config.GOOGLE_CLIENT_SECRET !== undefined &&
+  config.SYNQROY_MAIL_FROM !== undefined;
+
+const hasSmtp = (config: Config): boolean =>
   config.SYNQROY_SMTP_HOST !== undefined &&
   config.SYNQROY_SMTP_USER !== undefined &&
   config.SYNQROY_SMTP_PASSWORD !== undefined;
+
+/** Whether the settings name a way to send mail. */
+export const hasMailService = (config: Config): boolean => hasGmail(config) || hasSmtp(config);
+
+/** The way mail goes out, for the server's start-up lines. */
+export const mailServiceName = (config: Config): string =>
+  hasGmail(config) ? 'the Gmail API' : (config.SYNQROY_SMTP_HOST ?? '');
+
+/** What Google answers: { error: 'invalid_grant' } or { error: { message } } on refusal. */
+interface Reply {
+  readonly access_token?: string;
+  readonly error?: string | { readonly message?: string };
+}
+
+const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
+const GMAIL_SEND_URL = 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send';
+
+async function post(fetcher: typeof fetch, url: string, init: RequestInit): Promise<Reply> {
+  const response = await fetcher(url, {
+    ...init,
+    method: 'POST',
+    signal: AbortSignal.timeout(10_000),
+  });
+  const body = (await response.json().catch(() => ({}))) as Reply;
+  if (!response.ok) {
+    const { error } = body;
+    const why = typeof error === 'string' ? error : error?.message;
+    throw new Error(`Google refused the mail (${String(response.status)} ${why ?? ''})`);
+  }
+  return body;
+}
+
+function gmailTransport(config: Config, fetcher: typeof fetch): Transport {
+  // Only builds the message; nothing is sent over SMTP.
+  const composer = nodemailer.createTransport({ streamTransport: true, buffer: true });
+  return {
+    async sendMail(message) {
+      const token = await post(fetcher, GOOGLE_TOKEN_URL, {
+        body: new URLSearchParams({
+          grant_type: 'refresh_token',
+          client_id: config.GOOGLE_CLIENT_ID ?? '',
+          client_secret: config.GOOGLE_CLIENT_SECRET ?? '',
+          refresh_token: config.SYNQROY_GMAIL_REFRESH_TOKEN ?? '',
+        }),
+      });
+      const built = await composer.sendMail(message);
+      await post(fetcher, GMAIL_SEND_URL, {
+        headers: {
+          authorization: `Bearer ${token.access_token ?? ''}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ raw: (built.message as Buffer).toString('base64url') }),
+      });
+    },
+  };
+}
+
+function smtpTransport(config: Config): Transport {
+  const port = config.SYNQROY_SMTP_PORT;
+  return nodemailer.createTransport({
+    host: config.SYNQROY_SMTP_HOST,
+    port,
+    secure: port === 465,
+    auth: { user: config.SYNQROY_SMTP_USER, pass: config.SYNQROY_SMTP_PASSWORD },
+    // The library waits two minutes by default, with the person staring at a loading page.
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 20_000,
+  });
+}
 
 /** Why an admin's code was not sent, in words fit to show on the page. */
 export class MailError extends Error {
@@ -31,7 +109,7 @@ export class MailError extends Error {
 }
 
 const BLOCKED =
-  ' This host may block mail ports: Render’s free plan blocks 465 and 587. A mail provider on port 2525 gets through.';
+  ' This host may block mail ports: Render’s free plan blocks 465 and 587. Use the Gmail API (SYNQROY_GMAIL_REFRESH_TOKEN) or a provider on port 2525.';
 
 function reason(error: unknown): string {
   const code = (error as { code?: unknown }).code;
@@ -45,28 +123,22 @@ function reason(error: unknown): string {
  * the server's window. Without one on a public server: says so and sends nothing, so a code is
  * never shown to anyone but its owner.
  */
-export function mailerFor(config: Config, transport?: Transport): Mailer {
+export function mailerFor(
+  config: Config,
+  transport?: Transport,
+  fetcher: typeof fetch = fetch,
+): Mailer {
   if (!hasMailService(config)) {
     if (config.localOnly) return consoleMailer;
     return (_email, _code, purpose) => {
-      const missing = 'No mail service is set (SYNQROY_SMTP_HOST, _USER, _PASSWORD)';
+      const missing =
+        'No mail service is set (SYNQROY_GMAIL_REFRESH_TOKEN and SYNQROY_MAIL_FROM, or SYNQROY_SMTP_*)';
       log(`${missing}: a sign-in code was not sent.`);
       if (purpose === 'admin') throw new MailError(`${missing}.`);
     };
   }
-  const port = config.SYNQROY_SMTP_PORT;
   const sender: Transport =
-    transport ??
-    nodemailer.createTransport({
-      host: config.SYNQROY_SMTP_HOST,
-      port,
-      secure: port === 465,
-      auth: { user: config.SYNQROY_SMTP_USER, pass: config.SYNQROY_SMTP_PASSWORD },
-      // The library waits two minutes by default, with the person staring at a loading page.
-      connectionTimeout: 10_000,
-      greetingTimeout: 10_000,
-      socketTimeout: 20_000,
-    });
+    transport ?? (hasGmail(config) ? gmailTransport(config, fetcher) : smtpTransport(config));
   const from = config.SYNQROY_MAIL_FROM ?? config.SYNQROY_SMTP_USER ?? '';
   return async (email, code, purpose = 'sign-in') => {
     try {

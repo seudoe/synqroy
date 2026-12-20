@@ -65,6 +65,8 @@ services:
         sync: false
       - key: SYNQROY_MAIL_FROM
         sync: false
+      - key: SYNQROY_GMAIL_REFRESH_TOKEN
+        sync: false
       - key: GROQ_API_KEYS
         sync: false
       - key: GEMINI_API_KEY

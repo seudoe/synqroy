@@ -1537,3 +1537,11 @@ desktop app, the web app and local server files start empty under the new names.
   desktop icons and the README, each with a dark and a light form. The desktop window and tray
   switch badge with the theme; the installer and shortcut icon cannot, so they are black and white.
 - **Left:** a desktop release and a Render redeploy to show it. Trademark and look-alike search.
+
+### Mail by the Gmail API (2026-12-20)
+
+- **Error:** Render's free plan blocks the SMTP ports, so no codes could be sent from the live site.
+- **Built:** `mail.ts` sends by the Gmail API over HTTPS when `SYNQROY_GMAIL_REFRESH_TOKEN` is set,
+  with the Google sign-in client; SMTP stays for other hosts. `tools/scripts/gmail-token.mjs` gets
+  the token and writes it to `.env.local`.
+- **Left:** run the script, add the variables in Render, push, and send a real code.

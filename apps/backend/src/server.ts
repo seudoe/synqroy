@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from './app.js';
 import { loadConfig } from './config.js';
 import { keepAlive } from './keepAlive.js';
-import { hasMailService } from './mail.js';
+import { hasMailService, mailServiceName } from './mail.js';
 
 // A value already set is kept, so .env.local wins over .env.
 for (const file of ['.env.local', '.env']) {
@@ -42,10 +42,10 @@ serve({ fetch: server.app.fetch, hostname: config.SYNQROY_HOST, port: config.SYN
   );
   log(
     hasMailService(config)
-      ? `Mail: sent through ${config.SYNQROY_SMTP_HOST ?? ''}`
+      ? `Mail: sent through ${mailServiceName(config)}`
       : config.localOnly
         ? 'Mail: not set; codes are printed here.'
-        : 'Mail: not set (SYNQROY_SMTP_*); no codes can be sent.',
+        : 'Mail: not set (Gmail API or SYNQROY_SMTP_*); no codes can be sent.',
   );
   for (const [kind, set] of [
     ['people', server.deps.accounts],
