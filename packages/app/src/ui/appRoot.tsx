@@ -7,6 +7,7 @@ import { App } from './App.js';
 import { ErrorBoundary } from './ErrorBoundary.js';
 import { queryClient } from './queries.js';
 import { useViewer } from './viewer.js';
+import { VoiceWindow } from './VoiceWindow.js';
 
 function Root(): ReactNode {
   const v = useViewer();
@@ -30,6 +31,17 @@ function Root(): ReactNode {
 }
 
 export function start(el: HTMLElement): void {
+  // The voice window shows one small thing and may only talk to the assistant.
+  if (new URLSearchParams(window.location.search).get('window') === 'voice') {
+    createRoot(el).render(
+      <StrictMode>
+        <SynqroyProvider>
+          <VoiceWindow />
+        </SynqroyProvider>
+      </StrictMode>,
+    );
+    return;
+  }
   createRoot(el).render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>

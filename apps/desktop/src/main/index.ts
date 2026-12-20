@@ -4,6 +4,7 @@ import { CaptureController } from '../capture/controller.js';
 import { CaptureQueue } from '../capture/queue.js';
 import { CaptureStore } from '../capture/store.js';
 import { CaptureShell, handleCaptureIpc } from './captureShell.js';
+import { VoiceShell } from './voiceShell.js';
 import { handleAssistantIpc } from '@synqroy/app/control/assistantIpc';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
@@ -75,6 +76,7 @@ let extensions: ExtensionRuntime | undefined;
 let account: AccountController | undefined;
 let capture: CaptureShell | undefined;
 let captures: CaptureController | undefined;
+let voice: VoiceShell | undefined;
 let quitting = false;
 let destroyTimer: NodeJS.Timeout | undefined;
 let fatalMessage: string | undefined;
@@ -240,6 +242,7 @@ function createTray(): void {
         void capture?.start('screen');
       },
     },
+    { label: 'Ask by voice…', click: () => voice?.open() },
     {
       label: 'New item',
       click: () => {
@@ -400,6 +403,11 @@ if (!app.requestSingleInstanceLock()) {
       void capture?.start('screen');
       return;
     }
+    // `synqroy --voice`, the same for the voice assistant.
+    if (argv.includes('--voice')) {
+      voice?.open();
+      return;
+    }
     showMainWindow();
     const link = argv.find((a) => a.startsWith('synqroy://'));
     if (link !== undefined) send('synqroy:event', { type: 'navigate', payload: link });
@@ -486,6 +494,7 @@ if (!app.requestSingleInstanceLock()) {
       zone,
       emit: (event) => {
         send('synqroy:event', { type: 'assistant', payload: event });
+        voice?.send('synqroy:event', { type: 'assistant', payload: event });
       },
       notify: (title, body) => {
         if (!Notification.isSupported()) return;
@@ -506,6 +515,8 @@ if (!app.requestSingleInstanceLock()) {
         helper.tick().catch(() => undefined);
       }, 10 * 60_000).unref();
     }
+    const speaker = new VoiceShell(join(__dirname, '..', 'preload', 'index.cjs'));
+    voice = speaker;
     registerRouter({
       capture: (channel, params) =>
         handleCaptureIpc(reader.shell, reader.controller, channel, params),
@@ -536,6 +547,7 @@ if (!app.requestSingleInstanceLock()) {
         return result;
       },
       getWindow,
+      getVoiceWindow: () => speaker.window(),
       setTheme: (t) => {
         if (process.platform !== 'darwin') {
           mainWindow?.setTitleBarOverlay({
@@ -590,7 +602,14 @@ if (!app.requestSingleInstanceLock()) {
         body: 'Choose another in Settings → Capture.',
       }).show();
     }
+    if (developmentPaths.length === 0 && !speaker.bindShortcut() && Notification.isSupported()) {
+      new Notification({
+        title: 'Voice shortcut is taken',
+        body: 'Ctrl+Alt+A belongs to another program. Use “Ask by voice” in the tray menu.',
+      }).show();
+    }
     if (hasFlag('capture')) void reader.shell.start('screen');
+    if (hasFlag('voice')) speaker.open();
     mainWindow = createWindow();
     if (fatalMessage !== undefined) send('synqroy:event', { type: 'fatal', payload: fatalMessage });
     void setupUpdater({

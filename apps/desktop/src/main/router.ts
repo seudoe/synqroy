@@ -15,6 +15,8 @@ const forbidden = (): IpcResult<never> => ({
 export interface RouterDeps {
   readonly data: DataClient;
   readonly getWindow: () => BrowserWindow | undefined;
+  /** The voice window, which may talk to the assistant and nothing else. */
+  readonly getVoiceWindow: () => BrowserWindow | undefined;
   readonly extensions: (channel: string, params: unknown) => Promise<IpcResult<unknown>>;
   readonly account: (channel: string, params: unknown) => Promise<IpcResult<unknown>>;
   readonly assistant: (channel: string, params: unknown) => Promise<IpcResult<unknown>>;
@@ -39,7 +41,10 @@ export function registerRouter(deps: RouterDeps): void {
   for (const { domain, channel } of methodsOf(contract)) {
     if (INTERNAL_DOMAINS.has(domain)) continue;
     ipcMain.handle(channel, async (event, raw: unknown): Promise<IpcResult<unknown>> => {
-      if (!senderAllowed(event, deps.getWindow())) return forbidden();
+      const allowed =
+        senderAllowed(event, deps.getWindow()) ||
+        (domain === 'assistant' && senderAllowed(event, deps.getVoiceWindow()));
+      if (!allowed) return forbidden();
       const def = findMethod(contract, channel);
       if (def === undefined) return forbidden();
       const parsed = def.params.safeParse(raw ?? {});

@@ -27,6 +27,7 @@ export interface AppEvent {
     | 'notification'
     | 'update-ready'
     | 'assistant'
+    | 'voice-toggle'
     | 'account'
     | 'ext-ui';
   readonly payload?: unknown;

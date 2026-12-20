@@ -1545,3 +1545,27 @@ desktop app, the web app and local server files start empty under the new names.
   with the Google sign-in client; SMTP stays for other hosts. `tools/scripts/gmail-token.mjs` gets
   the token and writes it to `.env.local`.
 - **Left:** run the script, add the variables in Render, push, and send a real code.
+
+## Voice: while capturing, and Ctrl+Alt+A (2026-12-20)
+
+**Idea** (plan-ofIdea sections 3 and 2): say what to do while picking the area; ask the assistant from anywhere.
+
+**Built**
+
+- `ui/recorder.ts`: one microphone helper (pause, loudness, silence detection) for every place that takes speech.
+- Capture: recording starts with the first area, survives redrawing, has a mute button; Send carries the sound, the
+  controller writes it down once, joins it to the typed instruction and shows "You said". Offline, the sound waits
+  encrypted with the picture. Silence is not sent.
+- `voiceShell.ts` + `VoiceWindow.tsx`: Ctrl+Alt+A (or the tray, or `--voice`) opens a small window that records at
+  once; the words wait for Enter; answers and Apply/Discard cards show there. It may call only `assistant.*`.
+
+**Errors and fixes**
+
+- A cancel right after Send was lost: the new speech step added a tick before every reading. It now waits only when
+  there is sound.
+
+**Left**
+
+- Try both with a real microphone while signed in (only checked with a fake one and a stand-in server).
+- With two screens, speech said while selecting on one is lost if you then select and send on the other.
+- No setting yet to stop capture from listening; mute is per capture.

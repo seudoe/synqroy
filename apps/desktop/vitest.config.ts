@@ -9,7 +9,7 @@ export default defineConfig(
     // in @synqroy/app and stays under the coverage gate.
     coverageExclude: [
       'src/renderer/main.tsx',
-      'src/main/{alerts,captureShell,dataClient,icon,protocol,router}.ts',
+      'src/main/{alerts,captureShell,dataClient,icon,protocol,router,voiceShell}.ts',
       'src/data/entry.ts',
       // Electron-only; exercised for real by test/attack.test.ts and test/runtime.test.ts.
       'src/extensions/{runtime,runtimeRunner,attackRunner,hostWindow,hostPreload,register}.ts',
