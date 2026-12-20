@@ -377,6 +377,11 @@ function createCapture(
       return provider;
     },
     voice: () => accounts.api() !== undefined && voiceOffered,
+    hear: async (audio) => {
+      const api = accounts.api();
+      if (api === undefined) throw new Error('Signed out.');
+      return (await api.aiTranscribe(audio, 'audio/webm', true)).text;
+    },
     openSignIn: () => {
       showMainWindow();
       send('synqroy:event', { type: 'navigate', payload: 'synqroy://settings/account' });

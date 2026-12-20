@@ -394,9 +394,14 @@ export function AssistantPane(): ReactNode {
               rows={1}
               aria-label={t('ai.message')}
               placeholder={t('ai.placeholder')}
-              value={draft}
+              value={
+                voice.phase === 'idle'
+                  ? draft
+                  : [draft.trimEnd(), voice.live].filter(Boolean).join(' ')
+              }
               maxLength={4000}
               disabled={!usable}
+              readOnly={voice.phase !== 'idle'}
               onChange={(e) => {
                 useAssistant.setState({ draft: e.target.value });
               }}

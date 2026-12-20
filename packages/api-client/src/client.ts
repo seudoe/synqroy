@@ -414,8 +414,12 @@ export function createApiClient(options: ClientOptions) {
         `/v1/assistant/threads/${encodeURIComponent(id)}?at=${String(at)}`,
       ),
     aiInfo: () => json(AiInfo, 'GET', '/v1/ai/info'),
-    aiTranscribe: (audio: string, mime: string) =>
-      json(z.object({ text: z.string() }), 'POST', '/v1/ai/transcribe', { audio, mime }),
+    aiTranscribe: (audio: string, mime: string, live = false) =>
+      json(z.object({ text: z.string() }), 'POST', '/v1/ai/transcribe', {
+        audio,
+        mime,
+        ...(live ? { live } : {}),
+      }),
     /** One model call, streamed. Throws `ApiError` before or during the answer. */
     aiChat: async function* (body: AiChatBody, signal: AbortSignal): AsyncGenerator<AiEvent> {
       const response = await request('POST', '/v1/ai/chat', body, true, signal);

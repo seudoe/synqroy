@@ -10,6 +10,8 @@ export default defineConfig(
     coverageExclude: [
       'src/ui/**/*.tsx',
       'src/ui/{actions,api,commands,editing,entries,i18n,queries,store,time,viewer}.ts',
+      // Needs a microphone; the preview timing in recorder.ts is tested.
+      'src/ui/assistantVoice.ts',
       'src/ui/{installFlow,layoutActions,layoutSync,pageTitle,viewIcons,views}.ts',
       'src/control/{account,accountIpc,alerts,files}.ts',
       'src/data/{syncData,extAdmin}.ts',

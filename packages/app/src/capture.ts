@@ -145,6 +145,8 @@ export interface CaptureBridge {
   /** The overlay's picture is on screen: the window can be shown. */
   ready(): Promise<void>;
   done(result: OverlayResult): Promise<void>;
+  /** The words in speech still going on (base64 WebM). Rejects when they cannot be had. */
+  hear(audio: string): Promise<string>;
   command(command: CardCommand): Promise<{ confirm?: number }>;
   resize(height: number): Promise<void>;
   onView(cb: (view: CardView) => void): void;

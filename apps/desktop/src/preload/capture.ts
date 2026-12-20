@@ -13,6 +13,7 @@ const bridge: CaptureBridge = {
   init: () => ipcRenderer.invoke('capture-ui:init'),
   ready: () => ipcRenderer.invoke('capture-ui:ready'),
   done: (result) => ipcRenderer.invoke('capture-ui:done', result),
+  hear: (audio) => ipcRenderer.invoke('capture-ui:hear', audio),
   command: (command) => ipcRenderer.invoke('capture-ui:command', command),
   resize: (height) => ipcRenderer.invoke('capture-ui:resize', height),
   onView: (cb) => {

@@ -436,4 +436,28 @@ describe('AI gateway', () => {
       await other.stop();
     }
   });
+
+  it('counts previews of speech apart from finished notes, and not against everyone', async () => {
+    const other = await startServer(
+      { AI_DAILY_VOICE: '1', AI_DAILY_VOICE_LIVE: '2', AI_DAILY_ALL_USERS: '2' },
+      { transcribe: () => Promise.resolve('words') },
+    );
+    try {
+      const a = await other.signIn('live@example.com');
+      const hear = async (live: boolean) =>
+        (
+          await a.call('POST', '/v1/ai/transcribe', {
+            audio: 'c291bmQ=',
+            mime: 'audio/webm',
+            ...(live ? { live } : {}),
+          })
+        ).status;
+      expect([await hear(true), await hear(true), await hear(true)]).toEqual([200, 200, 429]);
+      // The finished note still has its own allowance, and the all-users limit was not touched.
+      expect(await hear(false)).toBe(200);
+      expect(await hear(false)).toBe(429);
+    } finally {
+      await other.stop();
+    }
+  });
 });

@@ -1569,3 +1569,12 @@ desktop app, the web app and local server files start empty under the new names.
 - Try both with a real microphone while signed in (only checked with a fake one and a stand-in server).
 - With two screens, speech said while selecting on one is lost if you then select and send on the other.
 - No setting yet to stop capture from listening; mute is per capture.
+
+## Live words while speaking (2026-12-20)
+
+**Built:** every 3 seconds the recording so far is written down and shown (voice window, Assistant tab, capture
+overlay); the finished recording replaces it. Previews have their own daily limit (`AI_DAILY_VOICE_LIVE`, 600) and do
+not count towards the all-users pause. A failed preview stops the previews only.
+
+**Left:** the server must be redeployed (an older one refuses `live`, so no words show until the end). Groq's free
+rate limit is about 20 requests a minute for everyone together; a real streaming service would be needed beyond that.

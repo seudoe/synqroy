@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { notify, reportError } from './actions.js';
 import { api, unwrap } from './api.js';
 import { t } from './i18n.js';
-import { base64, startRecorder, type Recorder, type Recording } from './recorder.js';
+import { base64, liveWords, startRecorder, type Recorder, type Recording } from './recorder.js';
 
 const MAX_SECONDS = 90;
 
@@ -13,6 +13,8 @@ export function useVoice(onWords: (words: string) => void): {
   phase: Exclude<VoicePhase, 'starting'>;
   seconds: number;
   level: () => number;
+  /** What has been heard of the speech still being taken; empty when there is none. */
+  live: string;
   toggle: () => void;
   cancel: () => void;
 } {
@@ -20,6 +22,8 @@ export function useVoice(onWords: (words: string) => void): {
   const [seconds, setSeconds] = useState(0);
   const current = useRef<VoicePhase>('idle');
   const recorder = useRef<Recorder | undefined>(undefined);
+  const [live, setLive] = useState('');
+  const stopLive = useRef<() => void>(() => undefined);
   /** Which start is the latest; an earlier one that answers late is thrown away. */
   const attemptNo = useRef(0);
   const words = useRef(onWords);
@@ -47,6 +51,7 @@ export function useVoice(onWords: (words: string) => void): {
       } catch (e) {
         reportError(e, t('ai.voiceFailed'));
       } finally {
+        setLive('');
         move('idle');
       }
     },
@@ -57,6 +62,7 @@ export function useVoice(onWords: (words: string) => void): {
     (save: boolean) => {
       const made = recorder.current;
       recorder.current = undefined;
+      stopLive.current();
       if (made === undefined) {
         // Still asking for the microphone.
         attemptNo.current += 1;
@@ -64,6 +70,7 @@ export function useVoice(onWords: (words: string) => void): {
       } else if (save) void made.stop().then(write);
       else {
         made.cancel();
+        setLive('');
         move('idle');
       }
     },
@@ -82,6 +89,21 @@ export function useVoice(onWords: (words: string) => void): {
         return;
       }
       recorder.current = made;
+      stopLive.current = liveWords(
+        made,
+        async (sound) =>
+          (
+            await unwrap(
+              api.assistant.transcribe({
+                audio: await base64(sound),
+                mime: 'audio/webm',
+                live: true,
+              }),
+            )
+          ).text,
+        setLive,
+      );
+      setLive('');
       setSeconds(0);
       move('recording');
     } catch {
@@ -129,5 +151,5 @@ export function useVoice(onWords: (words: string) => void): {
     [finish],
   );
 
-  return { phase: phase === 'starting' ? 'idle' : phase, seconds, level, toggle, cancel };
+  return { phase: phase === 'starting' ? 'idle' : phase, seconds, level, live, toggle, cancel };
 }

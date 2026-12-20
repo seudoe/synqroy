@@ -7,6 +7,7 @@ interface Params {
   readonly id: string;
   readonly audio: string;
   readonly mime: string;
+  readonly live?: boolean;
   readonly threadId: string | null;
   readonly text: string;
   readonly context?: { itemId: string; label: string };
@@ -48,7 +49,7 @@ export async function handleAssistantIpc(
         );
         return value({});
       case 'assistant.transcribe':
-        return value(await assistant.transcribe(p.audio, p.mime));
+        return value(await assistant.transcribe(p.audio, p.mime, p.live));
       case 'assistant.manage':
         if ((p.action as string) === 'sync') {
           await assistant.refresh();

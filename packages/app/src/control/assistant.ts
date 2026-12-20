@@ -402,7 +402,7 @@ export class AssistantController {
   }
 
   /** Writes down what was said. Nothing is sent before the data notice was accepted. */
-  async transcribe(audio: string, mime: string): Promise<{ text: string }> {
+  async transcribe(audio: string, mime: string, live = false): Promise<{ text: string }> {
     await this.ready;
     try {
       const api = this.deps.api();
@@ -411,7 +411,7 @@ export class AssistantController {
       if (this.saved.accepted !== provider) {
         throw new Failed('NOTICE', 'Read the data notice first.');
       }
-      return await api.aiTranscribe(audio, mime);
+      return await api.aiTranscribe(audio, mime, live);
     } catch (e) {
       throw new Failed((e as { code?: string }).code ?? 'INTERNAL', messageFor(e));
     }

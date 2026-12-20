@@ -645,8 +645,12 @@ export function allUsers(db: Db) {
   return {
     aiRequests: async (day: string): Promise<number> =>
       Number(
-        (await db.get('SELECT COALESCE(SUM(requests), 0) AS n FROM ai_usage WHERE day = ?', [day]))
-          ?.n ?? 0,
+        (
+          await db.get(
+            "SELECT COALESCE(SUM(requests), 0) AS n FROM ai_usage WHERE day = ? AND bucket <> 'voiceLive'",
+            [day],
+          )
+        )?.n ?? 0,
       ),
     async prune(before: number): Promise<void> {
       for (const r of await db.all('SELECT user_id FROM sync_state')) {

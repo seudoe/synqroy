@@ -768,6 +768,7 @@ export const contract = {
       params: z.object({
         audio: z.string().min(1).max(3_000_000),
         mime: z.enum(['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/wav']),
+        live: bool.optional(),
       }),
       result: z.object({ text: z.string() }),
       errors: ['VALIDATION_FAILED'],

@@ -47,6 +47,8 @@ const TranscribeBody = z
     /** Base64. About two minutes of speech at most. */
     audio: z.string().min(1).max(3_000_000),
     mime: z.enum(['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/wav']),
+    /** A preview of speech still going on, counted apart from finished notes. */
+    live: z.boolean().optional(),
   })
   .strict();
 
@@ -178,12 +180,13 @@ export function aiRoutes(deps: Deps, workingEveryMs = WORKING_EVERY_MS): Hono<En
     if (deps.transcribe === undefined) {
       throw new ApiError(503, 'AI_CAPABILITY_UNAVAILABLE', 'Voice input is not set up here.');
     }
-    await charge(c, 'voice', config.AI_DAILY_VOICE);
+    const bucket = b.live === true ? 'voiceLive' : 'voice';
+    await charge(c, bucket, b.live === true ? config.AI_DAILY_VOICE_LIVE : config.AI_DAILY_VOICE);
     try {
       const audio = new Uint8Array(Buffer.from(b.audio, 'base64'));
       return c.json({ text: await deps.transcribe(audio, b.mime, c.req.raw.signal) });
     } catch (error) {
-      await c.var.user.aiRecord(today(), 'voice', -1, 0, 0);
+      await c.var.user.aiRecord(today(), bucket, -1, 0, 0);
       throw providerError(error);
     }
   });

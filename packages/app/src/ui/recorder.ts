@@ -12,6 +12,8 @@ export interface Recording {
 export interface Recorder {
   /** How loud the last moment was, from 0 to 1. */
   level(): number;
+  /** Everything recorded up to now. */
+  soFar(): Recording;
   pause(): void;
   resume(): void;
   stop(): Promise<Recording>;
@@ -68,9 +70,16 @@ export async function startRecorder(): Promise<Recorder> {
     void meter?.context.close();
   };
 
-  made.start();
+  const soFar = (): Recording => ({
+    sound: new Blob(parts, { type: 'audio/webm' }),
+    heard: peak >= HEARD_LEVEL,
+  });
+
+  // In pieces, so what has been said can be looked at before the end.
+  made.start(500);
   return {
     level,
+    soFar,
     pause: () => {
       if (made.state === 'recording') made.pause();
     },
@@ -81,7 +90,7 @@ export async function startRecorder(): Promise<Recorder> {
       new Promise((resolve) => {
         const finish = (): void => {
           end();
-          resolve({ sound: new Blob(parts, { type: 'audio/webm' }), heard: peak >= HEARD_LEVEL });
+          resolve(soFar());
         };
         if (made.state === 'inactive') finish();
         else {
@@ -95,6 +104,46 @@ export async function startRecorder(): Promise<Recorder> {
       end();
     },
   };
+}
+
+const FIRST_PREVIEW_MS = 1500;
+const PREVIEW_EVERY_MS = 3000;
+
+/**
+ * Shows the words while they are being said, by writing down the recording so far now and then.
+ * One at a time, and it gives up quietly after a failure: the finished recording is what counts.
+ * Returns the way to stop.
+ */
+export function liveWords(
+  made: Recorder,
+  write: (sound: Blob) => Promise<string>,
+  show: (words: string) => void,
+): () => void {
+  let over = false;
+  let busy = false;
+  let sent = 0;
+  let due = Date.now() + FIRST_PREVIEW_MS;
+  const timer = setInterval(() => {
+    if (busy || Date.now() < due) return;
+    const { sound, heard } = made.soFar();
+    if (!heard || sound.size === sent) return;
+    busy = true;
+    sent = sound.size;
+    due = Date.now() + PREVIEW_EVERY_MS;
+    write(sound)
+      .then((words) => {
+        if (!over && words !== '') show(words);
+      })
+      .catch(stop)
+      .finally(() => {
+        busy = false;
+      });
+  }, 250);
+  function stop(): void {
+    over = true;
+    clearInterval(timer);
+  }
+  return stop;
 }
 
 export async function base64(blob: Blob): Promise<string> {

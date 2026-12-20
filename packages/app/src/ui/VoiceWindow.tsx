@@ -217,9 +217,10 @@ export function VoiceWindow(): ReactNode {
           rows={3}
           aria-label={t('ai.message')}
           placeholder={t('voice.placeholder')}
-          value={draft}
+          value={phase === 'idle' ? draft : [draft.trimEnd(), voice.live].filter(Boolean).join(' ')}
           maxLength={4000}
           disabled={!usable}
+          readOnly={phase !== 'idle'}
           style={{ font: 'inherit', padding: 8, borderRadius: 8, resize: 'none' }}
           onChange={(e) => {
             setDraft(e.target.value);

@@ -42,6 +42,8 @@ export interface ShellDeps {
   readonly provider: () => string | null;
   /** Whether speech can be written down right now. */
   readonly voice: () => boolean;
+  /** A preview of speech still going on. */
+  readonly hear: (audio: string) => Promise<string>;
   readonly openSignIn: () => void;
   /** Only the everyday app takes the global shortcut. */
   readonly useShortcut: boolean;
@@ -149,6 +151,11 @@ export class CaptureShell {
         ...(instruction === undefined ? {} : { instruction }),
         ...(audio === undefined ? {} : { audio }),
       });
+    });
+    ipcMain.handle('capture-ui:hear', async (event, audio: unknown) => {
+      if (this.overlayFor(event) === undefined) return '';
+      if (typeof audio !== 'string' || audio.length === 0 || audio.length > 3_000_000) return '';
+      return await this.deps.hear(audio);
     });
     ipcMain.handle('capture-ui:command', async (event, raw: unknown) => {
       const parsed = CardCommandSchema.safeParse(raw);

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from '
 import { Button } from '@synqroy/ui-kit';
 import type { Box, CaptureBridge, OverlayInit } from '../../capture.js';
 import { t } from '../i18n.js';
-import { base64, startRecorder, type Recorder } from '../recorder.js';
+import { base64, liveWords, startRecorder, type Recorder } from '../recorder.js';
 
 const MIN_EDGE = 16;
 /** Speech beyond this is not taken: it would be too much to send. */
@@ -58,15 +58,27 @@ export function Overlay({
   const elapsed = useRef(0);
   const recorder = useRef<Promise<Recorder | undefined> | undefined>(undefined);
   const sent = useRef(false);
+  const [heard, setHeard] = useState('');
+  const stopLive = useRef<() => void>(() => undefined);
 
   /** Starts once, with the first area; later changes to the area leave it running. */
   const listen = (): void => {
     if (!init.voice || recorder.current !== undefined) return;
     setVoice('recording');
-    recorder.current = startRecorder().catch(() => {
-      setVoice('failed');
-      return undefined;
-    });
+    recorder.current = startRecorder().then(
+      (made) => {
+        stopLive.current = liveWords(
+          made,
+          async (sound) => await bridge.hear(await base64(sound)),
+          setHeard,
+        );
+        return made;
+      },
+      () => {
+        setVoice('failed');
+        return undefined;
+      },
+    );
   };
   const mute = (): void => {
     const next = voice === 'muted' ? 'recording' : 'muted';
@@ -93,6 +105,7 @@ export function Overlay({
   // The window closing must not leave the microphone on.
   useEffect(
     () => () => {
+      stopLive.current();
       void recorder.current?.then((r) => r?.cancel());
     },
     [],
@@ -106,6 +119,7 @@ export function Overlay({
   const send = (box: Box): void => {
     if (sent.current) return;
     sent.current = true;
+    stopLive.current();
     void (async () => {
       const made = await (await recorder.current)?.stop();
       recorder.current = undefined;
@@ -120,6 +134,7 @@ export function Overlay({
     })();
   };
   const cancel = (): void => {
+    stopLive.current();
     void recorder.current?.then((r) => r?.cancel());
     void bridge.done({ kind: 'cancel' });
   };
@@ -320,6 +335,11 @@ export function Overlay({
                       : 'capture.voiceFull',
                   { seconds },
                 )}
+          </div>
+        )}
+        {heard !== '' && (
+          <div aria-live="polite" style={{ maxInlineSize: 640, textAlign: 'center' }}>
+            {t('capture.heard', { words: heard })}
           </div>
         )}
         <div style={{ opacity: 0.8, textAlign: 'center' }}>

@@ -59,7 +59,8 @@ const keep = (id: string, changedAt: number, data: object | null): void => {
 };
 
 const api: NonNullable<ReturnType<AssistantDeps['api']>> = {
-  aiTranscribe: (audio) => Promise.resolve({ text: `heard ${audio}` }),
+  aiTranscribe: (audio, _mime, live) =>
+    Promise.resolve({ text: `${live === true ? 'so far' : 'heard'} ${audio}` }),
   chatList: () =>
     Promise.resolve({
       threads: [...remote].map(([id, c]) => ({
@@ -315,6 +316,7 @@ describe('conversations on the account', () => {
     await expect(a.transcribe('abc', 'audio/webm')).rejects.toThrow('data notice');
     await a.settings({ acceptNotice: true });
     await expect(a.transcribe('abc', 'audio/webm')).resolves.toEqual({ text: 'heard abc' });
+    await expect(a.transcribe('abc', 'audio/webm', true)).resolves.toEqual({ text: 'so far abc' });
   });
 
   it('stay with their own account', async () => {
