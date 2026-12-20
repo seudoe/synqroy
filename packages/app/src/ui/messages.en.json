@@ -481,7 +481,6 @@
   "voice.level": "Sound level",
   "voice.listening": "Listening… {seconds}s — press Enter to finish, Esc to cancel",
   "voice.placeholder": "What you said appears here. Fix it, then press Enter.",
-  "voice.stop": "Finish",
   "voice.again": "Speak",
   "capture.mute": "Mute mic",
   "capture.unmute": "Unmute mic",

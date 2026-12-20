@@ -126,7 +126,9 @@ export function VoiceWindow(): ReactNode {
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') window.close();
       else if (e.key === 'Enter' && phase === 'recording') {
+        // Not also the box's Enter, which would send what was there before.
         e.preventDefault();
+        e.stopPropagation();
         toggle();
       }
     };
@@ -233,16 +235,20 @@ export function VoiceWindow(): ReactNode {
           }}
         />
         <div className="synqroy-chat-tools">
-          <Button variant="secondary" isDisabled={!usable || phase === 'writing'} onPress={toggle}>
-            {phase === 'recording' ? t('voice.stop') : t('voice.again')}
-          </Button>
-          <Button
-            variant="primary"
-            isDisabled={!usable || busy || draft.trim() === '' || phase !== 'idle'}
-            onPress={send}
-          >
-            {t('ai.send')}
-          </Button>
+          {phase === 'idle' && (
+            <>
+              <Button variant="secondary" isDisabled={!usable} onPress={toggle}>
+                {t('voice.again')}
+              </Button>
+              <Button
+                variant="primary"
+                isDisabled={!usable || busy || draft.trim() === ''}
+                onPress={send}
+              >
+                {t('ai.send')}
+              </Button>
+            </>
+          )}
         </div>
       </div>
       <ToastRegion queue={toasts} />
