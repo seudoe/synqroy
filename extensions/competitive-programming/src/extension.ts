@@ -76,9 +76,12 @@ async function set(ctx: ExtensionContext, site: Site, events: ProvidedEvent[]) {
   const options = { allowEmpty: true };
   const plain = events.map(({ checked: _checked, ...event }) => event);
   // An older app refuses what it does not know, so say less until it accepts.
+  const folder = NAMES[site];
   const attempts = [
-    () => ctx.api.provided.set(site, events, { ...options, folder: NAMES[site] }),
-    () => ctx.api.provided.set(site, plain, { ...options, folder: NAMES[site] }),
+    // Each site's folder gets a colour of its own, far from the others in the calendar.
+    () => ctx.api.provided.set(site, events, { ...options, folder, folderColor: 'auto' }),
+    () => ctx.api.provided.set(site, events, { ...options, folder }),
+    () => ctx.api.provided.set(site, plain, { ...options, folder }),
   ];
   for (const attempt of attempts) {
     try {

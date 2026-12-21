@@ -98,6 +98,16 @@ describe('competitive programming', () => {
     expect(t.mock.host.items.list().every((i) => i.locked === true)).toBe(true);
   });
 
+  it('asks for each site folder to get a colour of its own', async () => {
+    const t = host();
+    await t.sync();
+    const asked = t.mock.host.rpcLog.filter((c) => c.method === 'provided.set');
+    expect(asked.length).toBeGreaterThanOrEqual(4);
+    expect(asked.every((c) => (c.params as { folderColor?: string }).folderColor === 'auto')).toBe(
+      true,
+    );
+  });
+
   it('switches sites and sorts off and on', async () => {
     const t = host();
     await t.sync();
