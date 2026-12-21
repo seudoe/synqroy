@@ -4,7 +4,7 @@
   "displayName": "Unstop",
   "version": "1.0.0",
   "description": "Find hackathons, internships, competitions and jobs on Unstop; the ones you join go on your calendar.",
-  "icon": "assets/icon.png",
+  "icon": "assets/icon.svg",
   "license": "UNLICENSED",
   "engines": {
     "synqroy": ">=0.0.0",
@@ -104,7 +104,8 @@
         "id": "usen.unstop.main",
         "title": "Unstop",
         "location": "main",
-        "entry": "dist/ui/index.html"
+        "entry": "dist/ui/index.html",
+        "icon": "assets/tab.svg"
       },
       {
         "id": "usen.unstop.tabs",

@@ -254,6 +254,17 @@ describe('unstop', () => {
     expect(t.titles().every((x) => x.endsWith('Beta Hack'))).toBe(true);
   });
 
+  it('names each folder after its kind first, then the item', async () => {
+    const t = host();
+    await t.search();
+    await t.send({ type: 'join', kind: 'hackathons', id: 1, on: true });
+    await t.search('jobs');
+    await t.send({ type: 'join', kind: 'jobs', id: 2, on: true });
+    const paths = t.mock.host.directories.list().map((d) => d.path);
+    expect(paths.some((x) => x.endsWith('/Hackathon · Alpha Hack'))).toBe(true);
+    expect(paths.some((x) => x.endsWith('/Job · Beta Hack'))).toBe(true);
+  });
+
   it('can switch a kind off and on again', async () => {
     const t = host();
     await t.search();

@@ -50,7 +50,7 @@ const collectionOf = (j: Joined): string => `${j.kind}-${String(j.id)}`;
 async function set(ctx: ExtensionContext, name: string, events: ProvidedEvent[], folder: string) {
   const options = { allowEmpty: true };
   try {
-    return await ctx.api.provided.set(name, events, { ...options, folder });
+    return await ctx.api.provided.set(name, events, { ...options, folder, folderColor: 'auto' });
   } catch (error) {
     // An app too old to know folders refuses the key; say less.
     if (!String(error).includes('Unrecognized key')) throw error;
@@ -58,16 +58,32 @@ async function set(ctx: ExtensionContext, name: string, events: ProvidedEvent[],
   }
 }
 
+/** The folder's name: what kind of thing it holds, then which one. */
+const folderName = (j: Joined): string =>
+  `${NAMES[j.kind].replace(/s$/, '')} · ${j.title.trim()}`.slice(0, 80);
+
+/** Folders were named after the item alone, and had no colour of their own; make them again. */
+const LAYOUT = 2;
+
 /** Puts on the calendar what you joined. No network. */
 async function publish(ctx: ExtensionContext, state: State): Promise<void> {
   const last = given.get(ctx) ?? new Map<string, string>();
   given.set(ctx, last);
+  if ((await ctx.api.storage.local.get<number>('layout')) !== LAYOUT) {
+    for (const name of state.used) {
+      await set(ctx, name, [], name);
+      last.delete(name);
+    }
+    state.used = [];
+    await ctx.api.storage.local.set('used', []);
+    await ctx.api.storage.local.set('layout', LAYOUT);
+  }
   const wanted = new Map<string, { events: ProvidedEvent[]; folder: string }>();
   for (const j of state.joined) {
     if (!on(state, j.kind)) continue;
     wanted.set(collectionOf(j), {
       events: eventsFor(j),
-      folder: j.title.trim().slice(0, 80) || NAMES[j.kind],
+      folder: folderName(j),
     });
   }
   const names = [...new Set([...state.used, ...wanted.keys()])];
