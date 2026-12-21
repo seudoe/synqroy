@@ -16,6 +16,7 @@ import type { MarketDetail } from '@synqroy/api-client';
 import type { ExtensionInfoDto } from '../ipc/index.js';
 import { api, unwrap } from './api.js';
 import { attempt, notify } from './actions.js';
+import { useExtensionLogos } from './extensionLogos.js';
 import { Reviews } from './ExploreView.js';
 import { ExtensionSettings } from './extensionUi.js';
 import { KEY, PermissionsPanel, refresh, UninstallButton } from './ExtensionsView.js';
@@ -329,6 +330,7 @@ export function ExtensionPage({ id }: { readonly id: string }): ReactNode {
     enabled: ext !== undefined,
   });
   const [tab, setTab] = useState('details');
+  const logo = useExtensionLogos([ext === undefined ? undefined : id]).get(id)?.logo;
   const detail = store.data;
   const name = ext?.name ?? detail?.name;
   if (name === undefined) {
@@ -360,7 +362,15 @@ export function ExtensionPage({ id }: { readonly id: string }): ReactNode {
             background: 'color-mix(in oklab, currentColor 10%, transparent)',
           }}
         >
-          {name.slice(0, 1).toUpperCase()}
+          {logo === undefined || logo === null ? (
+            name.slice(0, 1).toUpperCase()
+          ) : (
+            <img
+              src={logo}
+              alt=""
+              style={{ inlineSize: 64, blockSize: 64, objectFit: 'contain' }}
+            />
+          )}
         </div>
         <div style={{ display: 'grid', gap: 8, minInlineSize: 0 }}>
           <h1 style={{ margin: 0, fontSize: 26 }}>{name}</h1>

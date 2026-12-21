@@ -21,6 +21,7 @@ import { useExtensionUi } from './extensionUi.js';
 import { InstallPage } from './ExtensionsView.js';
 import { ExtensionViewHost, viewKey, type ViewInfo } from './ExtensionViews.js';
 import { t } from './i18n.js';
+import { useExtensionLogos } from './extensionLogos.js';
 import { useInstall } from './installFlow.js';
 import {
   closeOtherPages,
@@ -47,10 +48,13 @@ function useInstalled() {
 }
 
 /** The title and icon of each page. */
-function useTabInfo(): (page: MainPage) => Pick<EditorTab, 'title' | 'icon' | 'iconUrl'> {
+function useTabInfo(): (
+  page: MainPage,
+) => Pick<EditorTab, 'title' | 'icon' | 'iconUrl' | 'logoUrl'> {
   const views = useExtensionUi().views;
   const installed = useInstalled().data;
   const meta = useMeta();
+  const logos = useExtensionLogos(views.map((v) => v.extensionId));
   return (page) => {
     if (page === 'settings') return { title: t('nav.settings'), icon: 'settings' };
     if (page === 'trash') return { title: t('explorer.trash'), icon: 'trash' };
@@ -62,7 +66,14 @@ function useTabInfo(): (page: MainPage) => Pick<EditorTab, 'title' | 'icon' | 'i
     const view = findView(views, page);
     if (view === undefined) return { title: page.split(':')[2] ?? page, icon: 'puzzle' };
     const { icon, iconUrl } = meta(extViewId(view));
-    return { title: view.title, icon, iconUrl };
+    // A view with no icon of its own shows its extension's logo; the extension's page keeps the puzzle.
+    const logo = iconUrl === undefined ? logos.get(view.extensionId)?.logo : undefined;
+    return {
+      title: view.title,
+      icon,
+      iconUrl,
+      ...(logo === null || logo === undefined ? {} : { logoUrl: logo }),
+    };
   };
 }
 

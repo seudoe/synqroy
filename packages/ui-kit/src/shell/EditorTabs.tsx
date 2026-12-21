@@ -20,6 +20,8 @@ export interface EditorTab {
   readonly icon: IconName;
   /** An extension's own icon, drawn instead of `icon`. */
   readonly iconUrl?: string | undefined;
+  /** An extension's logo as it is, in colour, for a page whose view drew no icon of its own. */
+  readonly logoUrl?: string | undefined;
   readonly pinned: boolean;
   /** Unloaded after not being looked at; choosing it loads it again. */
   readonly asleep: boolean;
@@ -123,10 +125,12 @@ export function EditorTabs({
             {button(
               tab.id,
               tab.title,
-              tab.iconUrl === undefined ? (
-                <Icon name={tab.icon} size="sm" />
-              ) : (
+              tab.iconUrl !== undefined ? (
                 <MaskIcon url={tab.iconUrl} />
+              ) : tab.logoUrl !== undefined ? (
+                <img src={tab.logoUrl} alt="" width={16} height={16} style={{ display: 'block' }} />
+              ) : (
+                <Icon name={tab.icon} size="sm" />
               ),
             )}
             <button

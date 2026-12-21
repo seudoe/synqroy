@@ -7,6 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Button, IconButton, InlineMessage, TextField } from '@synqroy/ui-kit';
 import { api, unwrap } from './api.js';
 import { attempt, notify } from './actions.js';
+import { useExtensionLogos } from './extensionLogos.js';
 import { KEY, refresh } from './ExtensionsView.js';
 import { pickPackage } from './installFlow.js';
 import { t } from './i18n.js';
@@ -32,6 +33,27 @@ const entry = {
 } as const;
 const faint = { opacity: 0.7, fontSize: 12 } as const;
 
+/** An extension's logo, or its first letter until it has one. */
+function Logo({ logo, name }: { readonly logo: string | null | undefined; readonly name: string }) {
+  const box = { inlineSize: 28, blockSize: 28, borderRadius: 6, flex: '0 0 auto' } as const;
+  return logo === undefined || logo === null ? (
+    <span
+      aria-hidden
+      style={{
+        ...box,
+        display: 'grid',
+        placeItems: 'center',
+        fontWeight: 600,
+        background: 'color-mix(in oklab, currentColor 10%, transparent)',
+      }}
+    >
+      {name.slice(0, 1).toUpperCase()}
+    </span>
+  ) : (
+    <img src={logo} alt="" style={{ ...box, objectFit: 'contain' }} />
+  );
+}
+
 export function ExtensionsSidebar(): ReactNode {
   const [q, setQ] = useState('');
   const installed = useQuery({
@@ -54,6 +76,7 @@ export function ExtensionsSidebar(): ReactNode {
   const mine = (installed.data ?? []).filter(
     (e) => needle === '' || e.name.toLowerCase().includes(needle) || e.id.includes(needle),
   );
+  const logos = useExtensionLogos(mine.map((e) => e.id));
   const have = new Set((installed.data ?? []).map((e) => e.id));
   const market = (found.data?.extensions ?? []).filter((x) => !have.has(x.id));
 
@@ -124,17 +147,25 @@ export function ExtensionsSidebar(): ReactNode {
           <li key={e.id}>
             <button
               type="button"
-              style={entry}
+              style={{
+                ...entry,
+                gridTemplateColumns: 'auto 1fr',
+                columnGap: 10,
+                alignItems: 'center',
+              }}
               onClick={() => {
                 openPage(`extension:${e.id}`);
               }}
             >
-              <strong>{e.name}</strong>
-              <span style={faint}>
-                {t('ext.versionStatus', {
-                  version: e.version,
-                  status: t(`ext.status.${e.status}`),
-                })}
+              <Logo logo={logos.get(e.id)?.logo} name={e.name} />
+              <span style={{ display: 'grid', gap: 2, minInlineSize: 0 }}>
+                <strong>{e.name}</strong>
+                <span style={faint}>
+                  {t('ext.versionStatus', {
+                    version: e.version,
+                    status: t(`ext.status.${e.status}`),
+                  })}
+                </span>
               </span>
             </button>
           </li>

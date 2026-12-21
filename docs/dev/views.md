@@ -40,7 +40,11 @@ to" menu, and Synqroy remembers the choice on their account. Design for both a n
 a wide short one.
 
 `icon` is an `.svg` file in your package, at most 8 KB, with no scripts, images or outside links. It
-is drawn in one colour (as a mask), so use shapes, not colours. Without it the tab gets a default
-icon.
+is drawn in one colour (as a mask), so use shapes, not colours. Without it the tab shows your
+extension's own `icon` from the manifest, in colour, and without that a default icon.
+
+The manifest's `icon` is also drawn as a small mark on the events your extension makes. It is shown
+as a picture, so it cannot take the app's theme: use an `.svg` with a `prefers-color-scheme` rule for
+a dark version, and colours that stay visible on both a light and a dark background.
 
 `api.views.reveal(viewId)` brings your view forward, wherever the person has put it.
