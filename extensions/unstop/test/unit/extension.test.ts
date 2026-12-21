@@ -41,6 +41,15 @@ function answers(closes = NOW + 10 * DAY) {
             round(13, 'Judging', NOW + 40 * DAY, NOW + 50 * DAY),
           ],
           datesToshow: [{ id: 20, title: 'Results', important_date: iso(NOW + 60 * DAY) }],
+          details:
+            '<p>Build <b>things</b> &amp; win.</p><ul><li>Teams of 3</li></ul><script>alert(1)</script>',
+          paid: 0,
+          prizes: [{ rank: '1st Place', cash: 50000, currencyCode: 'INR', others: 'Goodies' }],
+          filters: [
+            { name: 'Undergraduate', type: 'eligible' },
+            { name: 'Other', type: 'domain' },
+          ],
+          skills: [{ skill_name: 'Python' }],
         },
       },
     },
@@ -309,6 +318,55 @@ describe('unstop', () => {
     await t.send({ type: 'visit', kind: 'hackathons', id: 999 });
     await t.send({ type: 'visit', kind: 'cats' as 'jobs', id: 1 });
     expect(t.mock.host.opened).toHaveLength(1);
+  });
+
+  it('sends the whole page for one item: the events joining adds, prizes, who can take part', async () => {
+    const t = host();
+    await t.search();
+    await t.send({ type: 'about', seq: 7, kind: 'hackathons', id: 1 });
+    const about = t.last('about') as Extract<Message, { kind: 'about' }>;
+    expect(about.seq).toBe(7);
+    expect(about.row).toMatchObject({ id: 1, joined: false });
+    // Registration, Finale, Judging ends, Results; the round that runs until closing is not repeated.
+    expect(about.events.map((e) => e.title)).toEqual([
+      'Registration closes: Alpha Hack',
+      'Finale: Alpha Hack',
+      'Judging ends: Alpha Hack',
+      'Results: Alpha Hack',
+    ]);
+    expect(about.more).toMatchObject({
+      prizes: [{ rank: '1st Place', what: 'INR 50,000 + Goodies' }],
+      eligible: ['Undergraduate'],
+      skills: ['Python'],
+      entryFee: false,
+    });
+    // Text only: tags are gone, entities are decoded, scripts are dropped.
+    expect(about.more.about).toBe('Build things & win.\n\n• Teams of 3');
+    // Nothing is on the calendar until you join.
+    expect(t.titles()).toEqual([]);
+    // An item the page was never shown, or a kind that does not exist, gets nothing.
+    await t.send({ type: 'about', seq: 8, kind: 'hackathons', id: 999 });
+    await t.send({ type: 'about', seq: 9, kind: 'cats' as 'jobs', id: 1 });
+    expect(t.last('about')).toBe(about);
+  });
+
+  it('says what could not be read about an item', async () => {
+    const body = answers();
+    const t = host(body);
+    await t.search();
+    body.one.data = {} as never;
+    await t.send({ type: 'about', seq: 3, kind: 'hackathons', id: 1 });
+    expect(t.last('aboutFailed')).toMatchObject({ seq: 3 });
+  });
+
+  it('tells the calendar own Details panel what the item adds', async () => {
+    const t = host();
+    await t.search();
+    await t.send({ type: 'join', kind: 'hackathons', id: 1, on: true });
+    const description = t.live()[0]?.description ?? '';
+    expect(description).toContain('Hackathon · Club');
+    expect(description).toContain('4 events from this hackathon on your calendar');
+    expect(description).toContain('Finale');
   });
 
   it('counts what you joined in the left-bar tab, and opens the page on a kind from it', async () => {

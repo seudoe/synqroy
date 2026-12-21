@@ -6,6 +6,7 @@ import './style.css';
 type Kind = Extract<Request, { type: 'search' }>['kind'];
 type Where = Extract<Request, { type: 'search' }>['where'];
 type Side = Extract<Message, { kind: 'side' }>;
+type About = Extract<Message, { kind: 'about' }>;
 type Tab = Kind | 'joined';
 type Part = 'all' | 'in' | 'out';
 
@@ -46,6 +47,11 @@ let total = 0;
 let seq = 0;
 let status = '';
 let timer: number | undefined;
+/** The item whose page is open, and what the extension sent about it. */
+let open: { kind: Kind; id: number } | undefined;
+let about: About | undefined;
+let aboutStatus = '';
+let aboutSeq = 0;
 
 const DAY = 86_400;
 
@@ -145,11 +151,137 @@ function shown(): Row[] {
     .sort((a, b) => (view.latestFirst ? b.closes - a.closes : a.closes - b.closes));
 }
 
+function openAbout(r: Row): void {
+  open = { kind: r.kind, id: r.id };
+  about = undefined;
+  aboutStatus = 'Loading…';
+  aboutSeq += 1;
+  send({ type: 'about', seq: aboutSeq, kind: r.kind, id: r.id });
+  draw();
+}
+
+function back(): void {
+  open = undefined;
+  about = undefined;
+  draw();
+}
+
+/** A heading and what goes under it; nothing at all when there is nothing to show. */
+function section(title: string, ...body: HTMLElement[]): HTMLElement[] {
+  return body.length === 0 ? [] : [element('h3', title), ...body];
+}
+
+function chips(items: readonly string[]): HTMLElement[] {
+  if (items.length === 0) return [];
+  const p = element('p', '', 'badges');
+  p.append(...items.map((x) => element('span', x, 'badge')));
+  return [p];
+}
+
+function prizeList(prizes: About['more']['prizes']): HTMLElement[] {
+  if (prizes.length === 0) return [];
+  const ul = element('ul', '', 'plain');
+  ul.append(
+    ...prizes.map((p) => {
+      const li = element('li', '', 'event');
+      li.append(element('span', p.rank, 'title'), element('span', p.what, 'meta'));
+      return li;
+    }),
+  );
+  return [ul];
+}
+
+const range = (a: number, b: number): string => (b > a ? `${when(a)} – ${when(b)}` : when(a));
+
+/** The page for one item: what it adds to your calendar, then what Unstop says about it. */
+function drawAbout(): void {
+  const wrap = element('div', '', 'page');
+  const bar = element('div', '', 'bar');
+  const backButton = element('button', '← Back');
+  backButton.addEventListener('click', back);
+  bar.append(backButton);
+  wrap.append(bar);
+  if (about === undefined) {
+    wrap.append(element('p', aboutStatus, 'note'));
+    root.replaceChildren(wrap);
+    return;
+  }
+  const { row: r, events, more } = about;
+  const closing = left(r.closes);
+  wrap.append(element('h2', r.title, 'about-title'));
+  const badges = element('p', '', 'badges');
+  if (r.joined) badges.append(element('span', '✓ Participating', 'badge yes'));
+  if (r.region !== '') badges.append(element('span', cap(r.region), 'badge'));
+  if (r.teamMax > 0) {
+    badges.append(
+      element(
+        'span',
+        r.teamMax === 1 ? 'Solo' : `Team of ${String(r.teamMin)}–${String(r.teamMax)}`,
+        'badge',
+      ),
+    );
+  }
+  badges.append(element('span', more.entryFee ? 'Entry fee' : 'Free to enter', 'badge'));
+  wrap.append(badges);
+  const meta = [r.org, r.city].filter((t) => t !== '').join(' · ');
+  if (meta !== '') wrap.append(element('p', meta, 'meta'));
+  const deadline = element(
+    'p',
+    `Registration ${r.opens > 0 ? `${when(r.opens)} – ` : 'until '}${when(r.closes)} · ${closing.text}`,
+    'deadline',
+  );
+  if (closing.soon) deadline.classList.add('soon');
+  wrap.append(deadline);
+
+  const join = element(
+    'button',
+    r.joined ? 'Leave' : "I'm participating",
+    r.joined ? '' : 'primary',
+  );
+  join.addEventListener('click', () => {
+    send({ type: 'join', kind: r.kind, id: r.id, on: !r.joined });
+  });
+  const visit = element('button', 'Open on Unstop ↗');
+  visit.addEventListener('click', () => {
+    send({ type: 'visit', kind: r.kind, id: r.id });
+  });
+  const row = element('div', '', 'buttons');
+  row.append(join, visit);
+  wrap.append(row);
+
+  const list = element('ul', '', 'plain');
+  list.append(
+    ...events.map((e) => {
+      const li = element('li', '', 'event');
+      li.append(element('span', e.label, 'title'), element('span', range(e.start, e.end), 'meta'));
+      return li;
+    }),
+  );
+  wrap.append(
+    ...section(
+      r.joined
+        ? 'On your calendar'
+        : `Joining adds ${String(events.length)} event${events.length === 1 ? '' : 's'} to your calendar`,
+      list,
+    ),
+    ...section('Details', ...chips(more.facts)),
+    ...section('Prizes', ...prizeList(more.prizes)),
+    ...section('Who can take part', ...chips(more.eligible)),
+    ...section('Skills', ...chips(more.skills)),
+    ...section('About', ...(more.about === '' ? [] : [element('p', more.about, 'about')])),
+  );
+  root.replaceChildren(wrap);
+}
+
 const cap = (text: string): string => `${text[0]?.toUpperCase() ?? ''}${text.slice(1)}`;
 
 function card(r: Row): HTMLLIElement {
   const closing = left(r.closes);
-  const title = element('span', r.title, 'title');
+  const title = element('button', r.title, 'title link');
+  title.setAttribute('aria-label', `Details of ${r.title}`);
+  title.addEventListener('click', () => {
+    openAbout(r);
+  });
   const badges = element('span', '', 'badges');
   if (r.joined) badges.append(element('span', '✓ Participating', 'badge yes'));
   if (r.region !== '') badges.append(element('span', cap(r.region), 'badge'));
@@ -194,6 +326,10 @@ function card(r: Row): HTMLLIElement {
 }
 
 function draw(): void {
+  if (open !== undefined) {
+    drawAbout();
+    return;
+  }
   const heading = element('div', '', 'bar');
   const refresh = element('button', 'Update joined dates');
   refresh.addEventListener('click', () => {
@@ -366,7 +502,18 @@ synqroy.onMessage((raw) => {
   const message = raw as Message;
   if (message.kind === 'side') {
     drawSide(message);
+  } else if (message.kind === 'about' || message.kind === 'aboutFailed') {
+    if (message.seq !== aboutSeq || open === undefined) return;
+    if (message.kind === 'about') {
+      about = message;
+      aboutStatus = '';
+    } else {
+      aboutStatus = `Could not load: ${message.message}`;
+    }
+    draw();
   } else if (message.kind === 'show') {
+    open = undefined;
+    about = undefined;
     view.tab = message.tab;
     if (message.tab === 'joined') draw();
     else fresh();
@@ -380,6 +527,13 @@ synqroy.onMessage((raw) => {
       if (view.tab === 'joined') draw();
       else fresh();
       return;
+    }
+    if (about !== undefined) {
+      const { row } = about;
+      about = {
+        ...about,
+        row: { ...row, joined: mine.some((m) => m.kind === row.kind && m.id === row.id) },
+      };
     }
     // Joining or leaving changes the buttons, not the list.
     rows = rows.map((r) => ({

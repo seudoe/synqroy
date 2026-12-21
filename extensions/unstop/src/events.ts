@@ -19,21 +19,26 @@ const at = (epoch: number) => time.moment(time.fromEpochSeconds(epoch), time.zon
 /** The last day anything on this opportunity happens. */
 export const lastDate = (j: Joined): number => Math.max(j.closes, ...j.stages.map((s) => s.end));
 
-export function eventsFor(j: Joined): ProvidedEvent[] {
-  const common = {
-    semanticType: 'event' as const,
-    url: j.url,
-    tags: ['unstop', j.kind],
-    description: [NAMES[j.kind].replace(/s$/, ''), j.org, j.city]
-      .filter((t) => t !== '')
-      .join(' · '),
-  };
-  const events: ProvidedEvent[] = [
+/** One thing on the calendar: a moment (`end === start`) or a stretch of time. */
+export interface Planned {
+  readonly id: string;
+  /** The calendar title: the label, then the opportunity. */
+  readonly title: string;
+  /** Just the step, for a page that already says which opportunity it is about. */
+  readonly label: string;
+  readonly start: number;
+  readonly end: number;
+}
+
+/** What joining puts on the calendar, in order: the same list the page shows before you join. */
+export function plan(j: Joined): Planned[] {
+  const planned: Planned[] = [
     {
-      ...common,
       id: `${j.kind}:${String(j.id)}:reg`,
       title: cut(`Registration closes: ${j.title}`),
-      temporal: at(j.closes),
+      label: 'Registration closes',
+      start: j.closes,
+      end: j.closes,
     },
   ];
   for (const s of j.stages) {
@@ -42,26 +47,57 @@ export function eventsFor(j: Joined): ProvidedEvent[] {
     // Round 1 of many hackathons simply runs until registration closes: that is one event already.
     if (length > LONG && Math.abs(s.end - j.closes) < 60) continue;
     if (length <= 0) {
-      events.push({ ...common, id, title: cut(`${s.title}: ${j.title}`), temporal: at(s.start) });
-    } else if (length <= LONG) {
-      events.push({
-        ...common,
+      planned.push({
         id,
         title: cut(`${s.title}: ${j.title}`),
-        temporal: time.interval(
-          time.fromEpochSeconds(s.start),
-          time.fromEpochSeconds(s.end),
-          time.zone(),
-        ),
+        label: s.title,
+        start: s.start,
+        end: s.start,
+      });
+    } else if (length <= LONG) {
+      planned.push({
+        id,
+        title: cut(`${s.title}: ${j.title}`),
+        label: s.title,
+        start: s.start,
+        end: s.end,
       });
     } else {
-      events.push({
-        ...common,
+      planned.push({
         id,
         title: cut(`${s.title} ends: ${j.title}`),
-        temporal: at(s.end),
+        label: `${s.title} ends`,
+        start: s.end,
+        end: s.end,
       });
     }
   }
-  return events;
+  return planned;
+}
+
+export function eventsFor(j: Joined): ProvidedEvent[] {
+  const planned = plan(j);
+  const label = NAMES[j.kind].replace(/s$/, '');
+  // Shown in the calendar's own Details panel, which can only show text.
+  const summary = `${String(planned.length)} event${planned.length === 1 ? '' : 's'} from this ${label.toLowerCase()} on your calendar: ${[
+    'registration closes',
+    ...j.stages.filter((s) => planned.some((p) => p.id.endsWith(`:${s.id}`))).map((s) => s.title),
+  ].join(', ')}.`;
+  const common = {
+    semanticType: 'event' as const,
+    url: j.url,
+    tags: ['unstop', j.kind],
+    description: [[label, j.org, j.city].filter((t) => t !== '').join(' · '), summary]
+      .join('\n')
+      .slice(0, 900),
+  };
+  return planned.map((p) => ({
+    ...common,
+    id: p.id,
+    title: p.title,
+    temporal:
+      p.end > p.start
+        ? time.interval(time.fromEpochSeconds(p.start), time.fromEpochSeconds(p.end), time.zone())
+        : at(p.start),
+  }));
 }

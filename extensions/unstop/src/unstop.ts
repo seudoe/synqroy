@@ -44,11 +44,25 @@ export interface Stage {
   readonly end: number;
 }
 
+/** What the page shows about one opportunity beyond the list: all plain text. */
+export interface More {
+  /** The start of the description, tags removed. */
+  readonly about: string;
+  readonly prizes: readonly { readonly rank: string; readonly what: string }[];
+  readonly eligible: readonly string[];
+  readonly skills: readonly string[];
+  /** Plain facts such as "Work from home", "6 months", "2 openings". */
+  readonly facts: readonly string[];
+  /** True when Unstop says taking part costs money. */
+  readonly entryFee: boolean;
+}
+
 export interface Detail {
   readonly title: string;
   readonly opens: number | undefined;
   readonly closes: number | undefined;
   readonly stages: readonly Stage[];
+  readonly more: More;
 }
 
 /** Unstop writes `2027-02-04 23:09:06+05:30` in one place and ISO in the rest. */
@@ -61,6 +75,70 @@ const words = (text: unknown, max: number): string =>
   typeof text === 'string' ? text.replace(/\s+/g, ' ').trim().slice(0, max) : '';
 
 const count = (n: unknown): number => (typeof n === 'number' && n > 0 ? Math.floor(n) : 0);
+
+const ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+  ndash: '–',
+  mdash: '—',
+  rsquo: '’',
+  lsquo: '‘',
+  rdquo: '”',
+  ldquo: '“',
+  hellip: '…',
+  bull: '•',
+};
+
+/** HTML to plain text. The result is only ever shown as text, never as markup. */
+export function plain(html: unknown, max: number): string {
+  if (typeof html !== 'string') return '';
+  const text = html
+    .replace(/<(script|style)[\s\S]*?<\/\1>/gi, '')
+    .replace(/<\s*li[^>]*>/gi, '\n• ')
+    .replace(/<\s*(br|\/p|\/div|\/h[1-6]|\/li|\/ul|\/ol)[^>]*>/gi, '\n')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (whole, name: string) => {
+      if (name.startsWith('#')) {
+        const code =
+          name[1]?.toLowerCase() === 'x' ? parseInt(name.slice(2), 16) : Number(name.slice(1));
+        return Number.isInteger(code) && code > 0 && code < 0x110000
+          ? String.fromCodePoint(code)
+          : ' ';
+      }
+      return ENTITIES[name.toLowerCase()] ?? whole;
+    })
+    .replace(/[^\S\n]+/g, ' ')
+    .replace(/ ?\n ?/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+}
+
+const names = (list: unknown, key: string, max: number): string[] =>
+  Array.isArray(list)
+    ? list
+        .map((x: unknown) => words((x as Record<string, unknown> | null)?.[key], 80))
+        .filter((x) => x !== '')
+        .slice(0, max)
+    : [];
+
+const MODES: Record<string, string> = {
+  wfh: 'Work from home',
+  in_office: 'In office',
+  hybrid: 'Hybrid',
+  field: 'Field work',
+};
+const TIMINGS: Record<string, string> = { full_time: 'Full time', part_time: 'Part time' };
+const money = (cash: unknown, code: unknown): string => {
+  const amount = typeof cash === 'number' && cash > 0 ? Math.floor(cash) : 0;
+  if (amount === 0) return '';
+  const c = typeof code === 'string' && /^[A-Z]{3}$/.test(code) ? code : '';
+  return `${c} ${amount.toLocaleString('en-IN')}`.trim();
+};
 
 interface Registration {
   start_regn_dt?: string;
@@ -165,6 +243,18 @@ interface RawDetail {
   data?: {
     competition?: {
       title?: string;
+      details?: string;
+      paid?: number | boolean;
+      prizes?: { rank?: string; cash?: number; currencyCode?: string; others?: string }[];
+      filters?: { name?: string; type?: string }[];
+      skills?: { skill_name?: string; skill?: string }[];
+      job_detail?: {
+        type?: string;
+        timing?: string;
+        openings?: number;
+        internship_duration?: string;
+        paid_unpaid?: string;
+      } | null;
       regnRequirements?: Registration | null;
       rounds?: {
         is_hidden?: number;
@@ -211,6 +301,37 @@ export async function detail(ctx: ExtensionContext, id: number): Promise<Detail>
     stages.push({ id: `d${String(d.id)}`, title, start: at, end: at });
   }
   stages.sort((a, b) => a.start - b.start || a.id.localeCompare(b.id));
+  const job = found.job_detail ?? undefined;
+  const facts = [
+    MODES[job?.type ?? ''],
+    TIMINGS[job?.timing ?? ''],
+    words(job?.internship_duration, 40),
+    count(job?.openings) > 0
+      ? `${String(count(job?.openings))} opening${count(job?.openings) === 1 ? '' : 's'}`
+      : '',
+    job?.paid_unpaid === 'unpaid' ? 'Unpaid' : '',
+  ].filter((x): x is string => typeof x === 'string' && x !== '');
+  const prizes = (found.prizes ?? [])
+    .map((p) => ({
+      rank: words(p.rank, 60),
+      what: [money(p.cash, p.currencyCode), words(p.others, 120)]
+        .filter((x) => x !== '')
+        .join(' + '),
+    }))
+    .filter((p) => p.rank !== '' || p.what !== '')
+    .slice(0, 8);
+  const more: More = {
+    about: plain(found.details, 1200),
+    prizes,
+    eligible: (found.filters ?? [])
+      .filter((f) => f.type === 'eligible')
+      .map((f) => words(f.name, 80))
+      .filter((x) => x !== '')
+      .slice(0, 12),
+    skills: [...names(found.skills, 'skill_name', 12)].slice(0, 12),
+    facts,
+    entryFee: found.paid === 1 || found.paid === true,
+  };
   const regn = found.regnRequirements ?? {};
   const opens = seconds(regn.start_regn_dt);
   const closes = seconds(regn.end_regn_dt);
@@ -219,5 +340,6 @@ export async function detail(ctx: ExtensionContext, id: number): Promise<Detail>
     opens: Number.isFinite(opens) ? opens : undefined,
     closes: Number.isFinite(closes) ? closes : undefined,
     stages,
+    more,
   };
 }

@@ -4,8 +4,17 @@
  * read again every 6 hours, so a round that moves on Unstop moves on your calendar.
  */
 import { isSynqroyError, type ExtensionContext, type ProvidedEvent } from 'synqroy/sdk';
-import { eventsFor, lastDate, type Joined } from './events.js';
-import { detail, KINDS, NAMES, search, type Kind, type Listing, type Where } from './unstop.js';
+import { eventsFor, lastDate, plan, type Joined, type Planned } from './events.js';
+import {
+  detail,
+  KINDS,
+  NAMES,
+  search,
+  type Kind,
+  type Listing,
+  type More,
+  type Where,
+} from './unstop.js';
 
 const VIEW = 'usen.unstop.main';
 const TAB = 'usen.unstop.tabs';
@@ -177,6 +186,15 @@ export type Message =
       readonly rows: readonly Row[];
     }
   | { readonly kind: 'failed'; readonly seq: number; readonly message: string }
+  /** One opportunity in full: what joining adds to the calendar, prizes, who may take part. */
+  | {
+      readonly kind: 'about';
+      readonly seq: number;
+      readonly row: Row;
+      readonly events: readonly Planned[];
+      readonly more: More;
+    }
+  | { readonly kind: 'aboutFailed'; readonly seq: number; readonly message: string }
   /** The left-bar tab: each kind, how many you joined in it, and whether it is on. */
   | {
       readonly kind: 'side';
@@ -205,6 +223,8 @@ export type Request =
       readonly page: number;
     }
   | { readonly type: 'join'; readonly kind: Kind; readonly id: number; readonly on: boolean }
+  /** Everything about one item the page was shown. */
+  | { readonly type: 'about'; readonly seq: number; readonly kind: Kind; readonly id: number }
   /** Open an item on Unstop in the browser. The page names it; the address is the one we stored. */
   | { readonly type: 'visit'; readonly kind: Kind; readonly id: number }
   | { readonly type: 'setting'; readonly key: Kind; readonly on: boolean };
@@ -299,6 +319,28 @@ export function activate(ctx: ExtensionContext): void {
     }
   };
 
+  const about = async (request: Extract<Request, { type: 'about' }>): Promise<void> => {
+    const key = keyOf(request);
+    const state = await read(ctx);
+    const mine = state.joined.find((j) => keyOf(j) === key);
+    const known = mine ?? recent.get(key);
+    if (known === undefined) return;
+    try {
+      const d = await detail(ctx, request.id);
+      const closes = d.closes ?? known.closes;
+      const events = plan({ ...known, closes, stages: d.stages });
+      await post({
+        kind: 'about',
+        seq: request.seq,
+        row: { ...known, closes, joined: mine !== undefined },
+        events,
+        more: d.more,
+      });
+    } catch (error) {
+      await post({ kind: 'aboutFailed', seq: request.seq, message: String(error) });
+    }
+  };
+
   const join = async (kind: Kind, id: number, joining: boolean): Promise<void> => {
     const state = await read(ctx);
     const key = keyOf({ kind, id });
@@ -335,6 +377,9 @@ export function activate(ctx: ExtensionContext): void {
       await find(request);
     } else if (request.type === 'refresh') {
       await update();
+    } else if (request.type === 'about') {
+      if (!KINDS.includes(request.kind)) return;
+      await about({ ...request, seq: Math.floor(request.seq) || 0 });
     } else if (request.type === 'visit') {
       if (!KINDS.includes(request.kind)) return;
       const key = keyOf({ kind: request.kind, id: request.id });
