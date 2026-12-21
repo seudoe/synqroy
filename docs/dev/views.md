@@ -43,8 +43,9 @@ a wide short one.
 is drawn in one colour (as a mask), so use shapes, not colours. Without it the tab shows your
 extension's own `icon` from the manifest, in colour, and without that a default icon.
 
-The manifest's `icon` is also drawn as a small mark on the events your extension makes. It is shown
-as a picture, so it cannot take the app's theme: use an `.svg` with a `prefers-color-scheme` rule for
-a dark version, and colours that stay visible on both a light and a dark background.
+The manifest's `icon` is also drawn as a small mark on the events your extension makes, and as your
+extension's logo in the app. It is shown as a picture, so it cannot read the app's theme itself. The
+app does it for you: put `@media (prefers-color-scheme: dark) { … }` rules in the `.svg` for the dark
+version, and the app switches them on or off to match the theme it is drawn in, not the system's.
 
 `api.views.reveal(viewId)` brings your view forward, wherever the person has put it.
