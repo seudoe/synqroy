@@ -1,6 +1,6 @@
 /**
  * Unstop opportunities. Browsing downloads nothing to the calendar: only the ones you join are
- * provided events, one folder for each kind, which only this extension can change. Their dates are
+ * provided events, one folder for each of them, which only this extension can change. Their dates are
  * read again every 6 hours, so a round that moves on Unstop moves on your calendar.
  */
 import { isSynqroyError, type ExtensionContext, type ProvidedEvent } from 'synqroy/sdk';
@@ -30,8 +30,9 @@ const keyOf = (j: { kind: Kind; id: number }): string => `${j.kind}:${String(j.i
 async function read(ctx: ExtensionContext) {
   const settings = await ctx.api.settings.getAll();
   const joined = (await ctx.api.storage.local.get<Joined[]>('joined')) ?? [];
-  // Kinds that have had a folder, so that an emptied one is cleared and an unused one never made.
-  const used = (await ctx.api.storage.local.get<Kind[]>('used')) ?? [];
+  // Collections that have had events, so that an emptied one is cleared and an unused one never made.
+  // Before folders were per item these were the kinds themselves, which clears the old ones too.
+  const used = (await ctx.api.storage.local.get<string[]>('used')) ?? [];
   const reminded = (await ctx.api.storage.local.get<string[]>('reminded')) ?? [];
   return { settings, joined, used, reminded };
 }
@@ -40,36 +41,51 @@ type State = Awaited<ReturnType<typeof read>>;
 
 const on = (state: State, kind: Kind): boolean => state.settings[kind] !== false;
 
-/** What each kind was last given, so that a redraw which changes nothing asks the app nothing. */
-const given = new WeakMap<ExtensionContext, Map<Kind, string>>();
+/** What each collection was last given, so that a redraw which changes nothing asks the app nothing. */
+const given = new WeakMap<ExtensionContext, Map<string, string>>();
 
-async function set(ctx: ExtensionContext, kind: Kind, events: ProvidedEvent[]) {
+/** One collection, and so one folder, for each item you joined. */
+const collectionOf = (j: Joined): string => `${j.kind}-${String(j.id)}`;
+
+async function set(ctx: ExtensionContext, name: string, events: ProvidedEvent[], folder: string) {
   const options = { allowEmpty: true };
   try {
-    return await ctx.api.provided.set(kind, events, { ...options, folder: NAMES[kind] });
+    return await ctx.api.provided.set(name, events, { ...options, folder });
   } catch (error) {
     // An app too old to know folders refuses the key; say less.
     if (!String(error).includes('Unrecognized key')) throw error;
-    return ctx.api.provided.set(kind, events, options);
+    return ctx.api.provided.set(name, events, options);
   }
 }
 
 /** Puts on the calendar what you joined. No network. */
 async function publish(ctx: ExtensionContext, state: State): Promise<void> {
-  const last = given.get(ctx) ?? new Map<Kind, string>();
+  const last = given.get(ctx) ?? new Map<string, string>();
   given.set(ctx, last);
-  for (const kind of KINDS) {
-    const events = on(state, kind)
-      ? state.joined.filter((j) => j.kind === kind).flatMap(eventsFor)
-      : [];
-    if (events.length === 0 && !state.used.includes(kind)) continue;
+  const wanted = new Map<string, { events: ProvidedEvent[]; folder: string }>();
+  for (const j of state.joined) {
+    if (!on(state, j.kind)) continue;
+    wanted.set(collectionOf(j), {
+      events: eventsFor(j),
+      folder: j.title.trim().slice(0, 80) || NAMES[j.kind],
+    });
+  }
+  const names = [...new Set([...state.used, ...wanted.keys()])];
+  for (const name of names) {
+    const now = wanted.get(name);
+    const events = now?.events ?? [];
+    if (events.length === 0 && !state.used.includes(name)) continue;
     const next = JSON.stringify(events);
-    if (last.get(kind) === next) continue;
-    await set(ctx, kind, events);
-    last.set(kind, next);
-    if (events.length > 0 && !state.used.includes(kind)) {
-      state.used = [...state.used, kind];
-      await ctx.api.storage.local.set('used', state.used);
+    if (last.get(name) === next) continue;
+    await set(ctx, name, events, now?.folder ?? name);
+    last.set(name, next);
+    const used =
+      events.length > 0
+        ? [...new Set([...state.used, name])]
+        : state.used.filter((u) => u !== name);
+    if (used.length !== state.used.length) {
+      state.used = used;
+      await ctx.api.storage.local.set('used', used);
     }
   }
 }

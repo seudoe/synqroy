@@ -22,7 +22,7 @@ your calendar.
   them off.
 - Unstop's own bookkeeping rounds ("Application Screening", "Offer & Hire") are left out. A round that simply runs
   until registration closes is not shown twice, and one longer than three days shows the day it ends.
-- Each kind has its own folder under Unstop; untick one to hide it.
+- Each item you join has its own folder under Unstop, named after it; untick a kind to hide all of its items.
 - The dates of what you joined are read again every 6 hours (or "Unstop: Update joined dates now"), so a round that
   moves on Unstop moves on your calendar. Things that ended more than 30 days ago leave the calendar.
 - Settings: switch kinds on and off, and choose how many days before a registration closes you get a popup

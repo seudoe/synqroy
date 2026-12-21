@@ -233,7 +233,28 @@ describe('unstop', () => {
     expect(mock.host.messages.at(-1)?.text).toContain('Could not read 1');
   });
 
-  it('gives each kind its own folder and can switch a kind off', async () => {
+  it('gives each item you join its own folder, and takes it away when you leave', async () => {
+    const t = host();
+    await t.search();
+    await t.send({ type: 'join', kind: 'hackathons', id: 1, on: true });
+    await t.send({ type: 'join', kind: 'hackathons', id: 2, on: true });
+    const items = (): { title: string; directoryId: string | null }[] => t.mock.host.items.list();
+    const of = (name: string): Set<string | null> =>
+      new Set(
+        items()
+          .filter((i) => i.title.endsWith(name))
+          .map((i) => i.directoryId),
+      );
+    // Each item's events share one folder, and the two items do not share it.
+    expect(of('Alpha Hack').size).toBe(1);
+    expect(of('Beta Hack').size).toBe(1);
+    expect([...of('Alpha Hack')][0]).not.toBe([...of('Beta Hack')][0]);
+    await t.send({ type: 'join', kind: 'hackathons', id: 1, on: false });
+    expect(t.titles().length).toBeGreaterThan(0);
+    expect(t.titles().every((x) => x.endsWith('Beta Hack'))).toBe(true);
+  });
+
+  it('can switch a kind off and on again', async () => {
     const t = host();
     await t.search();
     await t.send({ type: 'join', kind: 'hackathons', id: 1, on: true });

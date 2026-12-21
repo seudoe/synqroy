@@ -4,6 +4,8 @@
 
 - First version: browse Unstop's hackathons, internships, competitions and jobs, join what you like, and see its
   registration deadline and rounds on your calendar, kept up to date every 6 hours.
+- Each item you join gets its own folder, named after it, so its events are easy to tell apart. Items you joined
+  before are put into theirs the next time the extension runs, and the old per-kind folders go away.
 - A page for each item: the events it adds to your calendar, prizes, eligibility, skills and the description.
 - Each calendar event's description says how many events the item added.
 - "Open on Unstop" on each row opens it in your browser.
