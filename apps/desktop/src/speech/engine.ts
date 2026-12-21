@@ -35,11 +35,10 @@ const ANSWER_MS = 20_000;
 const START_MS = 60_000;
 
 /**
- * The model writes in capitals without punctuation: make it read like a sentence somebody typed.
+ * The model already writes capitals and punctuation: only the spacing needs tidying.
  */
 export function tidy(text: string): string {
-  const t = text.trim().toLowerCase().replace(/\s+/g, ' ').replace(/\bi\b/g, 'I');
-  return t.charAt(0).toUpperCase() + t.slice(1);
+  return text.trim().replace(/\s+/g, ' ');
 }
 
 export class SpeechEngine implements SpeechLink {

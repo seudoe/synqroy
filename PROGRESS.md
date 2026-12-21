@@ -1586,10 +1586,14 @@ rate limit is about 20 requests a minute for everyone together; a real streaming
 
 **Built**
 
-- `apps/desktop/src/speech/`: a streaming English recognizer (sherpa-onnx, Apache-2.0) in its own utility process.
-  The 71 MB model is fetched once on first use into the app's data folder, pinned to one revision and checked by
-  SHA-256 (`model.ts`). It loads in about 3 s, stays loaded for 5 minutes after the last use, and writes capitals
-  without punctuation, which `tidy()` turns into a sentence.
+- `apps/desktop/src/speech/`: Whisper "base" for English (MIT, 8-bit, via sherpa-onnx) in its own utility process.
+  The 160 MB model is fetched once on first use into the app's data folder, pinned to one revision and checked by
+  SHA-256 (`model.ts`). It loads in about 3 s and stays loaded for 5 minutes after the last use. Whisper reads a whole
+  recording at once, so the live words come from reading what was said so far again after every 0.75 s of new sound
+  (about 0.4 s for a sentence); the recording is closed off in pieces before Whisper's 30 s limit, and quiet room
+  noise is not read, because Whisper makes words up for silence.
+- First tried a small streaming model (zipformer, 71 MB): quick, but it heard "a reminder in 10 minutes from now" as
+  "only mind an index rema". Whisper writes capitals, punctuation and digits, and got the same sentences right.
 - The recorder hands 16 kHz samples (an audio worklet, `renderer/public/pcm-tap.js`) to `onDevice.ts`, which sends them
   in order and in batches while the recognizer loads and shows the words as they come back.
 - Voice window, Assistant tab and capture use it when the model is there; otherwise the server path (Whisper) runs, as
@@ -1603,5 +1607,6 @@ word by word; the same from the packaged `app.asar`.
 **Left**
 
 - The first use downloads the model (the server path covers that time); nothing on screen says so yet.
-- English only. Accuracy with strong accents is untried; a larger model is a one-line change in `model.ts`.
+- English only. Whisper "small" is more accurate again (375 MB, about 1.5 s a reading), if base is not enough;
+  it is a change of file names and checksums in `model.ts` and `entry.ts`.
 - Try it with a real microphone and voice.

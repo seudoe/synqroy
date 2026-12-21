@@ -1,7 +1,8 @@
 /**
- * The speech model: a streaming English recognizer (Apache-2.0, 71 MB), fetched once on first use
- * and kept in the app's data folder. Every file is checked against the checksum below, and the
- * address is pinned to one revision, so what is downloaded is exactly what was tried.
+ * The speech model: OpenAI's Whisper "base" for English (MIT, 160 MB), in the compact 8-bit form
+ * that sherpa-onnx runs. It is fetched once on first use and kept in the app's data folder. Every
+ * file is checked against the checksum below, and the address is pinned to one revision, so what
+ * is downloaded is exactly what was tried.
  */
 import { createHash } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
@@ -21,31 +22,24 @@ export interface Model {
   readonly files: readonly ModelFile[];
 }
 
-const CHUNK = 'chunk-16-left-128.int8.onnx';
-
 export const MODEL: Model = {
-  id: 'zipformer-en-2023-06-26',
-  base: 'https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-26/resolve/672fbf1b30579d6585301139bb363f42a0ad4a24/',
+  id: 'whisper-base-en',
+  base: 'https://huggingface.co/csukuangfj/sherpa-onnx-whisper-base.en/resolve/59eea950fc76df2453efb57e6c0fd334548e8ffe/',
   files: [
     {
-      name: `encoder-epoch-99-avg-1-${CHUNK}`,
-      size: 71_083_163,
-      sha256: '563fde436d16cf7607cf408cd6b30909819d03162652ef389c2450ced3f45ac1',
+      name: 'base.en-encoder.int8.onnx',
+      size: 29_120_534,
+      sha256: 'ef6b936f4c9b1d90a3b68634b60c4ed8576b26172b33c2535ec0e933c9edb823',
     },
     {
-      name: `decoder-epoch-99-avg-1-${CHUNK}`,
-      size: 1_307_236,
-      sha256: '98da299f471e38bb4e1a8df579b8cc9122d6039576a77e357b3c60f17dd83b02',
+      name: 'base.en-decoder.int8.onnx',
+      size: 130_669_978,
+      sha256: 'f7162ad6db2dbef16cfaeaa7f945b9d7dd9c1b8d472f6aca82f2273d185e4d41',
     },
     {
-      name: `joiner-epoch-99-avg-1-${CHUNK}`,
-      size: 259_335,
-      sha256: 'd944208d660d67c8d72cd2acaeac971fa5ceb8c80e76c1968148846fedd6e297',
-    },
-    {
-      name: 'tokens.txt',
-      size: 5048,
-      sha256: '49e3c2646595fd907228b3c6787069658f67b17377c60aeb8619c4551b2316fb',
+      name: 'base.en-tokens.txt',
+      size: 835_554,
+      sha256: '306cd27f03c1a714eca7108e03d66b7dc042abe8c258b44c199a7ed9838dd930',
     },
   ],
 };

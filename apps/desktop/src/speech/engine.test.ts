@@ -60,10 +60,9 @@ describe('speech model download', () => {
   });
 });
 
-describe('writing like a sentence', () => {
-  it('lowercases, capitalises and fixes I', () => {
-    expect(tidy('  ADD GYM  AT SEVEN ')).toBe('Add gym at seven');
-    expect(tidy("I'M SURE I CAN")).toBe("I'm sure I can");
+describe('tidying the words', () => {
+  it('only fixes the spacing', () => {
+    expect(tidy('  Add gym   at 7. ')).toBe('Add gym at 7.');
     expect(tidy('')).toBe('');
   });
 });
@@ -82,11 +81,11 @@ function fakeChild() {
         });
       if (msg.type === 'audio')
         queueMicrotask(() => {
-          onMessage({ type: 'text', seq: msg.seq, text: 'ADD GYM' });
+          onMessage({ type: 'text', seq: msg.seq, text: ' Add gym ' });
         });
       if (msg.type === 'close' && msg.seq !== undefined)
         queueMicrotask(() => {
-          onMessage({ type: 'text', seq: msg.seq, text: 'ADD GYM AT SEVEN' });
+          onMessage({ type: 'text', seq: msg.seq, text: 'Add gym at 7.' });
         });
     },
     on: (event: string, cb: never) => {
@@ -104,7 +103,7 @@ function fakeChild() {
 describe('speech engine', () => {
   const onDisk = (): string => {
     const root = temp();
-    mkdirSync(join(root, 'zipformer-en-2023-06-26'), { recursive: true });
+    mkdirSync(join(root, 'whisper-base-en'), { recursive: true });
     return root;
   };
 
@@ -132,7 +131,7 @@ describe('speech engine', () => {
 
   it('writes down what is said and lets go when idle', async () => {
     const root = temp();
-    const dir = join(root, 'zipformer-en-2023-06-26');
+    const dir = join(root, 'whisper-base-en');
     mkdirSync(dir, { recursive: true });
     const { MODEL } = await import('./model.js');
     for (const f of MODEL.files) writeFileSync(join(dir, f.name), Buffer.alloc(f.size));
@@ -149,7 +148,7 @@ describe('speech engine', () => {
     expect(id).not.toBeNull();
     const pcm = Buffer.from(new Int16Array([0, 16384, -16384]).buffer).toString('base64');
     expect(await engine.feed(id ?? '', pcm)).toBe('Add gym');
-    expect(await engine.close(id ?? '', true)).toBe('Add gym at seven');
+    expect(await engine.close(id ?? '', true)).toBe('Add gym at 7.');
     expect(heard.map((m) => m.type)).toEqual(['init', 'open', 'audio', 'close']);
     expect(await engine.close(id ?? '', true)).toBe('');
     await vi.waitFor(() => {
