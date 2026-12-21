@@ -24,6 +24,7 @@ import {
   project,
   resolve,
   resolveInDirectory,
+  planRestore,
   treeOf,
   type Capability,
   type DeviceId,
@@ -759,6 +760,9 @@ export class ExtData {
       bringBack?: boolean;
     },
   ): ExtResult<unknown> {
+    // Asked to bring things back while the extension's own folder is in the Trash: take that out
+    // first, with what went in with it, so the events return to where they were.
+    if (p.bringBack === true) this.restoreMount(inst);
     return setProvided(
       {
         deps: this.deps,
@@ -779,6 +783,41 @@ export class ExtData {
       p.folderColor,
       p.bringBack === true,
     );
+  }
+
+  /** Takes the extension's own folder out of the Trash, with everything that went in with it. */
+  private restoreMount(inst: InstallationRow): void {
+    const id = inst.mountDirectoryId;
+    if (id === null) return;
+    const all = listDirectories(this.db, true);
+    const mount = all.find((d) => d.id === id);
+    if (mount?.deletedAt === undefined) return;
+    const tree = treeOf(all);
+    const under = new Set<string>([id]);
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const d of all)
+        if (d.parentId !== null && under.has(d.parentId) && !under.has(d.id)) {
+          under.add(d.id);
+          grew = true;
+        }
+    }
+    const ids = [...under];
+    const items: Item[] = [];
+    for (let i = 0; i < ids.length; i += 500) {
+      const chunk = ids.slice(i, i + 500);
+      for (const r of this.db.all(
+        `SELECT json FROM items WHERE directory_id IN (${chunk.map(() => '?').join(',')}) AND deleted_at IS NOT NULL`,
+        chunk,
+      ))
+        items.push(parseItem(r.json));
+    }
+    const plan = planRestore(tree, items, mount.id);
+    if (!plan.ok) return;
+    const owner: Principal = { type: 'user', id: this.userId };
+    applyOperations(this.deps, owner, [this.builder(owner).restoreDirectory(mount, plan.value)], {
+      origin: 'system',
+    });
   }
 
   /** The extension's own directory, or the top level if the owner deleted it. */

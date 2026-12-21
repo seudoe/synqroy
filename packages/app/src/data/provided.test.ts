@@ -261,6 +261,27 @@ describe('what the person put in the Trash', () => {
     expect(again).not.toBe(first);
     expect(live().map((i) => i.directoryId)).toEqual([again, again]);
   });
+
+  it("takes the extension's own folder out of the Trash first, so they come back inside it", () => {
+    set([ev('a'), ev('b')]);
+    const mount = svc.db.get('SELECT mount_directory_id AS m FROM installations WHERE id = ?', [
+      EXT,
+    ])?.m as string;
+    expect(svc.directoriesDelete({ id: mount }).ok).toBe(true);
+    expect(live()).toHaveLength(0);
+    expect(set([ev('a'), ev('b')])).toMatchObject({ trashed: 2 });
+    set([ev('a'), ev('b')], { bringBack: true });
+    const dirs = svc.db
+      .all('SELECT json FROM directories')
+      .map((r) => JSON.parse(String(r.json)) as never as Directory);
+    const mountNow = dirs.find((d) => d.id === mount);
+    expect(mountNow?.deletedAt).toBeUndefined();
+    expect(mountNow?.parentId).toBeNull();
+    const folder = dirs.find((d) => d.name === 'Hackathon' && d.deletedAt === undefined);
+    expect(folder?.parentId).toBe(mount);
+    expect(live().map((i) => i.directoryId)).toEqual([folder?.id, folder?.id]);
+    expect(dirs.filter((d) => d.name === 'Hackathon')).toHaveLength(1);
+  });
 });
 
 describe('colours of folders', () => {
