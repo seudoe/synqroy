@@ -215,6 +215,9 @@ export abstract class ExtensionRuntime {
       toWorker: (id, viewId, message) =>
         this.supervisor.send(id, 'view.message', { viewId, message }),
       runCommand: (id, command, args) => this.runCommand(id, command, args),
+      openExternal: (url) => {
+        platform.openExternal(url);
+      },
       grant: (id, capability) => this.manager.grantOptional(id, capability),
     });
     this.notify = (id, title, body, itemId): void => {

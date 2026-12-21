@@ -63,6 +63,7 @@ Every call behind `ctx.api`. "Any of" lists the capabilities that allow it.
 | `window.showMessage`            | —                                                                             | yes         |
 | `window.showQuickPick`          | —                                                                             | yes         |
 | `window.showInputBox`           | —                                                                             | yes         |
+| `window.openExternal`           | `network`                                                                     | no          |
 | `settings.get`                  | —                                                                             | yes         |
 | `settings.getAll`               | —                                                                             | yes         |
 | `settings.update`               | —                                                                             | yes         |

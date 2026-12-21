@@ -4,7 +4,7 @@
  * ask the user a question. Nothing here adds a new contribution point.
  */
 import { err, ok, type Capability } from '@synqroy/core';
-import type { Manifest } from '@synqroy/protocol';
+import { wildcardMatches, type Manifest } from '@synqroy/protocol';
 import type { ExtensionPromptDto, ExtensionUiDto, ExtensionUiEvent } from './uiTypes.js';
 import { extError } from './errors.js';
 import type { Handler } from './router.js';
@@ -19,6 +19,8 @@ export interface ContributionDeps {
   /** Tells the renderer to read the snapshot again, or to show or deliver something now. */
   readonly emit: (event: ExtensionUiEvent) => void;
   readonly runCommand: (id: string, command: string, args: unknown[]) => Promise<boolean>;
+  /** Opens an address in the system browser. */
+  readonly openExternal: (url: string) => void;
   /** Adds one optional capability after the user agreed. */
   readonly grant: (id: string, capability: Capability) => Promise<boolean>;
 }
@@ -334,6 +336,32 @@ export class ContributionRegistry {
         const p = params as { level: 'info' | 'warning' | 'error'; message: string };
         const name = clean(this.deps.manifestOf(conn.extensionId)?.displayName ?? '');
         this.deps.emit({ type: 'message', level: p.level, text: `${name}: ${clean(p.message)}` });
+        return ok(null);
+      },
+      'window.openExternal': (params, { conn }) => {
+        const { url } = params as { url: string };
+        let parsed: URL;
+        try {
+          parsed = new URL(url);
+        } catch {
+          return err(extError('VALIDATION_FAILED', 'That is not an address.'));
+        }
+        // Only https, no sign-in part, and only on a site the manifest already declares.
+        const declared = this.deps.manifestOf(conn.extensionId)?.network.origins ?? [];
+        if (
+          parsed.protocol !== 'https:' ||
+          parsed.username !== '' ||
+          parsed.password !== '' ||
+          !declared.some((o) => wildcardMatches(o, parsed.origin))
+        ) {
+          return err(
+            extError(
+              'NETWORK_ORIGIN_DENIED',
+              'That address is not on a site this extension declares.',
+            ),
+          );
+        }
+        this.deps.openExternal(parsed.href);
         return ok(null);
       },
       'window.showQuickPick': async (params, { conn, signal }) => {

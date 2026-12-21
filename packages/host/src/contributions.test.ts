@@ -13,7 +13,8 @@ const manifest: Manifest = ManifestSchema.parse({
   engines: { synqroy: '^1.0.0', api: '^1.0.0' },
   main: 'dist/e.js',
   platforms: ['desktop'],
-  capabilities: { required: ['commands'], optional: ['notifications.show'] },
+  capabilities: { required: ['commands', 'network'], optional: ['notifications.show'] },
+  network: { origins: ['https://site.test', 'https://*.cdn.test'] },
   contributes: {
     commands: [{ id: 'go', title: 'Go' }],
     statusBar: [{ id: 's', command: 'go' }],
@@ -26,6 +27,7 @@ function setup(approved: string[] = []) {
   const events: ExtensionUiEvent[] = [];
   const ran: string[] = [];
   const granted: string[] = [];
+  const opened: string[] = [];
   const reg = new ContributionRegistry({
     ids: () => [manifest.id],
     manifestOf: () => manifest,
@@ -34,6 +36,7 @@ function setup(approved: string[] = []) {
     mountOf: () => null,
     toWorker: () => true,
     emit: (e) => events.push(e),
+    openExternal: (u) => opened.push(u),
     runCommand: (_id, c) => Promise.resolve(ran.push(c) > 0),
     grant: (_id, c) => Promise.resolve(granted.push(c) > 0),
   });
@@ -52,7 +55,7 @@ function setup(approved: string[] = []) {
     const r = await call(method, params);
     return r.ok ? 'OK' : r.error.code;
   };
-  return { reg, call, code, events, ran, granted, abort };
+  return { reg, call, code, events, ran, granted, opened, abort };
 }
 
 describe('contribution registry', () => {
@@ -60,6 +63,29 @@ describe('contribution registry', () => {
     const ui = setup().reg.snapshot();
     expect(ui.commands.map((c) => c.title)).toEqual(['Demo: Go']);
     expect(ui.menus.map((m) => m.command)).toEqual(['go']);
+  });
+
+  it('@security opens only https addresses on a site the manifest declares', async () => {
+    const t = setup();
+    expect(await t.code('window.openExternal', { url: 'https://site.test/a?b=1' })).toBe('OK');
+    expect(await t.code('window.openExternal', { url: 'https://x.cdn.test/a' })).toBe('OK');
+    expect(t.opened).toEqual(['https://site.test/a?b=1', 'https://x.cdn.test/a']);
+    for (const url of [
+      'http://site.test/a',
+      'https://evil.test/a',
+      'https://site.test.evil.test/',
+      'https://user:pw@site.test/',
+      'https://cdn.test/',
+      'file:///C:/Windows/System32/calc.exe',
+      'javascript:alert(1)',
+      'ms-msdt:/id',
+    ]) {
+      expect(await t.code('window.openExternal', { url })).toBe('NETWORK_ORIGIN_DENIED');
+    }
+    expect(await t.code('window.openExternal', { url: 'not an address' })).toBe(
+      'VALIDATION_FAILED',
+    );
+    expect(t.opened).toHaveLength(2);
   });
 
   it('@security refuses reserved status text, undeclared ids and built-in commands', async () => {

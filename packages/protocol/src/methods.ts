@@ -327,6 +327,12 @@ export const METHODS = {
     'notify',
     { view: true },
   ),
+  // Opens the system browser. The host checks the address against the origins the manifest declares.
+  'window.openExternal': def(
+    z.object({ url: z.string().min(1).max(2048) }).strict(),
+    ['network'],
+    'notify',
+  ),
   'window.showQuickPick': def(
     z
       .object({

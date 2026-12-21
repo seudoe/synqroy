@@ -433,6 +433,11 @@ export function createApi(call: Call, events: Events, handlers: Handlers) {
         ),
       showInputBox: (options: { prompt: string; value?: string; password?: boolean }) =>
         run<string | null>('window.showInputBox', options),
+      /**
+       * Opens an `https` address in the person's browser. It must be on a site listed in
+       * `network.origins` of your manifest, and you need the `network` capability.
+       */
+      openExternal: (url: string) => done('window.openExternal', { url }),
     },
     settings: {
       get: <V = unknown>(key: string) => run<V>('settings.get', { key }),

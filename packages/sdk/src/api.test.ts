@@ -81,6 +81,7 @@ const everything = (api: SynqroyApi): unknown[] => [
   api.window.showMessage('hi'),
   api.window.showQuickPick([{ id: 'a', label: 'A' }], { title: 't' }),
   api.window.showInputBox({ prompt: 'p' }),
+  api.window.openExternal('https://example.test/'),
   api.window.withProgress('Working', () => Promise.resolve()),
   api.settings.get('k'),
   api.settings.getAll(),

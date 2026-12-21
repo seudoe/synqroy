@@ -86,6 +86,8 @@ export interface MockHost {
   readonly directories: { list(): { id: string; path: string }[] };
   readonly notifications: { readonly shown: { title: string; body: string; itemId?: string }[] };
   readonly messages: { level: string; text: string }[];
+  /** Addresses the extension asked to open in the browser (nothing is really opened). */
+  readonly opened: string[];
   readonly logs: { level: string; message: string }[];
   readonly statusBar: { items(): { id: string; text: string; tooltip: string }[] };
   readonly network: {
@@ -182,6 +184,7 @@ export function createMockContext(options: MockOptions = {}): Mock {
   const handlers: Handlers = { commands: new Map(), jobs: new Map(), views: new Map() };
   const logs: MockHost['logs'] = [];
   const messages: MockHost['messages'] = [];
+  const opened: string[] = [];
   const shown: MockHost['notifications']['shown'] = [];
   const requests: MockHost['network']['requests'] = [];
   const rpcLog: RpcLogEntry[] = [];
@@ -295,6 +298,9 @@ export function createMockContext(options: MockOptions = {}): Mock {
     runCommand: async (_id, command, args) => {
       await runCommand(command, args);
       return true;
+    },
+    openExternal: (url) => {
+      opened.push(url);
     },
     grant: async (_id, capability) => {
       await setCapability(capability, true);
@@ -533,6 +539,7 @@ export function createMockContext(options: MockOptions = {}): Mock {
     },
     notifications: { shown },
     messages,
+    opened,
     logs,
     statusBar: {
       items: () =>
