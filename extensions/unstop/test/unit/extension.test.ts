@@ -116,10 +116,10 @@ describe('unstop', () => {
     await t.search();
     await t.send({ type: 'join', kind: 'hackathons', id: 1, on: true });
     expect(t.titles()).toEqual([
-      'Alpha Hack — Finale',
-      'Alpha Hack — Judging ends',
-      'Alpha Hack — Results',
-      'Alpha Hack — registration closes',
+      'Finale: Alpha Hack',
+      'Judging ends: Alpha Hack',
+      'Registration closes: Alpha Hack',
+      'Results: Alpha Hack',
     ]);
     expect(t.live().every((i) => i.locked === true)).toBe(true);
     expect(t.last('init')).toMatchObject({ mine: [{ id: 1, joined: true }] });
@@ -165,7 +165,7 @@ describe('unstop', () => {
         .map((i) => i.id)
         .sort(),
     ).toEqual(before);
-    const reg = t.live().find((i) => i.title.endsWith('registration closes'));
+    const reg = t.live().find((i) => i.title.startsWith('Registration closes'));
     expect(JSON.stringify(reg?.temporal)).toContain(iso(closes).slice(0, 19));
     expect(t.mock.host.messages.at(-1)?.text).toContain('1 changed');
   });
@@ -218,9 +218,7 @@ describe('unstop', () => {
       page: 1,
     });
     await send({ type: 'join', kind: 'hackathons', id: 1, on: true });
-    expect(mock.host.items.list().map((i) => i.title)).toEqual([
-      'Alpha Hack — registration closes',
-    ]);
+    expect(mock.host.items.list().map((i) => i.title)).toEqual(['Registration closes: Alpha Hack']);
     await mock.host.commands.execute('usen.unstop.sync');
     await mock.host.idle();
     expect(mock.host.messages.at(-1)?.text).toContain('Could not read 1');
@@ -234,11 +232,11 @@ describe('unstop', () => {
     await t.send({ type: 'join', kind: 'jobs', id: 2, on: true });
     expect(new Set(t.mock.host.items.list().map((i) => i.directoryId)).size).toBe(2);
     await t.send({ type: 'setting', key: 'jobs', on: false });
-    expect(t.titles().some((x) => x.startsWith('Beta'))).toBe(false);
-    expect(t.titles().some((x) => x.startsWith('Alpha'))).toBe(true);
+    expect(t.titles().some((x) => x.endsWith('Beta Hack'))).toBe(false);
+    expect(t.titles().some((x) => x.endsWith('Alpha Hack'))).toBe(true);
     expect(t.last('init')).toMatchObject({ tabs: [{}, {}, {}, { kind: 'jobs', on: false }] });
     await t.send({ type: 'setting', key: 'jobs', on: true });
-    expect(t.titles().some((x) => x.startsWith('Beta'))).toBe(true);
+    expect(t.titles().some((x) => x.endsWith('Beta Hack'))).toBe(true);
   });
 
   it('tells you once when a registration is about to close', async () => {
@@ -288,6 +286,18 @@ describe('unstop', () => {
     expect(Object.fromEntries(url.searchParams)).toMatchObject({ page: '1', oppstatus: 'open' });
     expect(url.searchParams.has('region')).toBe(false);
     expect(url.searchParams.has('searchTerm')).toBe(false);
+  });
+
+  it('keeps one set of events when "I\'m participating" is pressed twice quickly', async () => {
+    const t = host();
+    await t.search();
+    await Promise.all([
+      t.send({ type: 'join', kind: 'hackathons', id: 1, on: true }),
+      t.send({ type: 'join', kind: 'hackathons', id: 1, on: true }),
+    ]);
+    expect(t.titles()).toHaveLength(4);
+    expect(t.last('init')).toMatchObject({ mine: [{ id: 1 }] });
+    expect((t.last('init') as unknown as { mine: unknown[] }).mine).toHaveLength(1);
   });
 
   it('counts what you joined in the left-bar tab, and opens the page on a kind from it', async () => {

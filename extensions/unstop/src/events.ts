@@ -32,7 +32,7 @@ export function eventsFor(j: Joined): ProvidedEvent[] {
     {
       ...common,
       id: `${j.kind}:${String(j.id)}:reg`,
-      title: cut(`${j.title} — registration closes`),
+      title: cut(`Registration closes: ${j.title}`),
       temporal: at(j.closes),
     },
   ];
@@ -42,12 +42,12 @@ export function eventsFor(j: Joined): ProvidedEvent[] {
     // Round 1 of many hackathons simply runs until registration closes: that is one event already.
     if (length > LONG && Math.abs(s.end - j.closes) < 60) continue;
     if (length <= 0) {
-      events.push({ ...common, id, title: cut(`${j.title} — ${s.title}`), temporal: at(s.start) });
+      events.push({ ...common, id, title: cut(`${s.title}: ${j.title}`), temporal: at(s.start) });
     } else if (length <= LONG) {
       events.push({
         ...common,
         id,
-        title: cut(`${j.title} — ${s.title}`),
+        title: cut(`${s.title}: ${j.title}`),
         temporal: time.interval(
           time.fromEpochSeconds(s.start),
           time.fromEpochSeconds(s.end),
@@ -58,7 +58,7 @@ export function eventsFor(j: Joined): ProvidedEvent[] {
       events.push({
         ...common,
         id,
-        title: cut(`${j.title} — ${s.title} ends`),
+        title: cut(`${s.title} ends: ${j.title}`),
         temporal: at(s.end),
       });
     }
