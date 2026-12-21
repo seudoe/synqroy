@@ -15,16 +15,24 @@ export type ViewInfo = ExtensionUiDto['views'][number];
 export const viewKey = (v: { extensionId: string; id: string }): string =>
   `view:${v.extensionId}:${v.id}`;
 
-/** The public view tokens (03 §9) for the theme the app is showing now. */
+/**
+ * The public view tokens (03 §9) for the theme and density the app is showing now: colours follow
+ * the theme, sizes and spacing follow the density, and the rest are fixed.
+ */
 function tokens(): Record<string, string> {
-  const forced = document.documentElement.dataset.theme;
+  const { theme: forced, density: chosen } = document.documentElement.dataset;
   const dark =
     forced === undefined
       ? window.matchMedia('(prefers-color-scheme: dark)').matches
       : forced === 'dark';
+  const density = chosen === 'comfortable' ? 'comfortable' : 'compact';
   const out: Record<string, string> = {};
-  for (const x of publicTokens.tokens) {
-    const value = dark ? x.values?.dark : x.values?.light;
+  for (const x of publicTokens.tokens as {
+    name: string;
+    value?: string;
+    values?: Record<string, string>;
+  }[]) {
+    const value = x.value ?? x.values?.[dark ? 'dark' : 'light'] ?? x.values?.[density];
     if (value !== undefined) out[x.name] = value;
   }
   return out;
@@ -74,7 +82,7 @@ function Frame({ view }: { readonly view: ViewInfo }): ReactNode {
     const theme = new MutationObserver(() => {
       port.current?.postMessage(event('theme.changed', { tokens: tokens() }));
     });
-    theme.observe(document.documentElement, { attributeFilter: ['data-theme'] });
+    theme.observe(document.documentElement, { attributeFilter: ['data-theme', 'data-density'] });
     const off = api.onEvent((e) => {
       if (e.type !== 'ext-ui') return;
       const m = e.payload as ExtensionUiEvent;
