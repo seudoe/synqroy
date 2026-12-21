@@ -1610,3 +1610,38 @@ word by word; the same from the packaged `app.asar`.
 - English only. Whisper "small" is more accurate again (375 MB, about 1.5 s a reading), if base is not enough;
   it is a change of file names and checksums in `model.ts` and `entry.ts`.
 - Try it with a real microphone and voice.
+
+## Unstop extension (2026-12-21)
+
+**Why:** find hackathons, internships, competitions and jobs, and have the ones you join on the calendar.
+
+**Built:** `extensions/unstop`, on its own: it uses the extension interface and nothing from the app, apart from
+`appPath` in `synqroy.config.json`.
+
+- `src/unstop.ts` reads Unstop's public API: `GET /api/public/opportunity/search-result` (kind, 30 a page, search words,
+  `oppstatus=open`, `region`) and `GET /api/public/competition/<id>` for the rounds (`rounds[].details[]` and
+  `datesToshow`). Only addresses on unstop.com are kept; hidden rounds are dropped.
+- `src/events.ts` makes the events: "registration closes", then each round (an interval up to 3 days, otherwise the
+  day it ends). A long round ending exactly when registration closes is not repeated.
+- `src/extension.ts`: browsing downloads nothing to the calendar; joining stores the item and provides events, one
+  folder for each kind (`provided.set` with a folder, falling back for older apps). A 6-hour job reads each joined
+  item again and publishes what changed. The page can only name an item from the last search it was shown. A popup
+  appears once per closing time when a registration closes within the days set (events cannot carry reminders).
+- `ui/`: tabs, search, place, city, team size, open-only, sort, Load more, "I'm participating", and a Participating tab.
+- 22 tests (97 % lines), lint, types, `synqroy validate` and `synqroy package` pass.
+
+**Checked for real:** the built page ran in Electron against live Unstop: all four kinds list, search ("design"
+gave 24 internships), the place filter, Load more, and joining. Round dates read from a live hackathon, internship and
+job (hidden "Application Screening" and "Offer & Hire" rounds are placeholders).
+
+**Errors and fixes:** a mock test that did nothing (it called a method that does not exist) was rewritten to break the
+page response instead; a moved registration date left a stale "Shortlisting" round in the test data, which correctly
+stopped being treated as a duplicate.
+
+**Left**
+
+- Unstop's terms page is built in the browser, so I could not read it; robots.txt allows `/api/public/*`. Read it
+  before publishing.
+- Not yet tried inside the installed app, signed in.
+- The page cannot open links (views are sandboxed); the calendar event carries the link.
+- "Closing soonest" sorts what is loaded, not all of Unstop's results.
