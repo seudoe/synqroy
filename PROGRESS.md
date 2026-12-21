@@ -1621,7 +1621,7 @@ word by word; the same from the packaged `app.asar`.
 - `src/unstop.ts` reads Unstop's public API: `GET /api/public/opportunity/search-result` (kind, 30 a page, search words,
   `oppstatus=open`, `region`) and `GET /api/public/competition/<id>` for the rounds (`rounds[].details[]` and
   `datesToshow`). Only addresses on unstop.com are kept; hidden rounds are dropped.
-- `src/events.ts` makes the events: "registration closes", then each round (an interval up to 3 days, otherwise the
+- `src/events.ts` makes the events: "Registration closes: …", then each round ("Round name: …") (an interval up to 3 days, otherwise the
   day it ends). A long round ending exactly when registration closes is not repeated.
 - `src/extension.ts`: browsing downloads nothing to the calendar; joining stores the item and provides events, one
   folder for each kind (`provided.set` with a folder, falling back for older apps). A 6-hour job reads each joined
