@@ -219,6 +219,50 @@ describe('a folder for each collection', () => {
   });
 });
 
+describe('what the person put in the Trash', () => {
+  const ev = (id: string) => ({ id, title: id, temporal: when(10) });
+  const set = (events: unknown[], extra: object = {}) =>
+    value<{ trashed: number; updated: number }>(
+      call('provided.set', {
+        collection: 'un',
+        events,
+        allowEmpty: true,
+        folder: 'Hackathon',
+        ...extra,
+      }) as never,
+    );
+  const live = () => all().filter((i) => i.deletedAt === undefined);
+  const folderOf = (): string | undefined =>
+    svc.db
+      .all('SELECT json FROM directories')
+      .map((r) => JSON.parse(String(r.json)) as never as Directory)
+      .find((d) => d.name === 'Hackathon' && d.deletedAt === undefined)?.id;
+
+  it('counts them and leaves them there until the person asks for them back', () => {
+    set([ev('a'), ev('b')]);
+    expect(code(svc.itemsDelete({ ids: [all()[0]?.id ?? ''] }))).toBe('OK');
+    expect(set([ev('a'), ev('b')])).toMatchObject({ trashed: 1 });
+    expect(live()).toHaveLength(1);
+    expect(set([ev('a'), ev('b')], { bringBack: true })).toMatchObject({ trashed: 0 });
+    expect(live()).toHaveLength(2);
+    expect(set([ev('a'), ev('b')])).toMatchObject({ trashed: 0 });
+  });
+
+  it('makes the folder again when the person deleted it, and puts them in it', () => {
+    set([ev('a'), ev('b')]);
+    const first = folderOf() ?? '';
+    expect(svc.directoriesDelete({ id: first }).ok).toBe(true);
+    expect(live()).toHaveLength(0);
+    expect(set([ev('a'), ev('b')])).toMatchObject({ trashed: 2 });
+    expect(folderOf()).toBeUndefined();
+    set([ev('a'), ev('b')], { bringBack: true });
+    const again = folderOf();
+    expect(again).toBeDefined();
+    expect(again).not.toBe(first);
+    expect(live().map((i) => i.directoryId)).toEqual([again, again]);
+  });
+});
+
 describe('colours of folders', () => {
   const ev = (id: string) => ({ id, title: id, temporal: when(10) });
   const make = (collection: string, folder: string, extra: object = {}) =>

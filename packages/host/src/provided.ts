@@ -190,6 +190,7 @@ export function setProvided(
   allowEmpty: boolean,
   folder?: string,
   folderColor?: 'auto',
+  bringBack = false,
 ): ExtResult<ProvidedResult> {
   const { deps } = c;
   const actor: Principal = { type: 'installation', id: c.extId as never };
@@ -210,7 +211,14 @@ export function setProvided(
   }
 
   if (events.length === 0 && !allowEmpty && existing.size > 0) {
-    return ok({ added: 0, updated: 0, removed: 0, unchanged: existing.size, keptPrevious: true });
+    return ok({
+      added: 0,
+      updated: 0,
+      removed: 0,
+      unchanged: existing.size,
+      keptPrevious: true,
+      trashed: 0,
+    });
   }
 
   const saved = rememberedFolder(deps.db, folderKey(c.extId, collection));
@@ -221,7 +229,10 @@ export function setProvided(
     folder !== undefined &&
     folderId === undefined &&
     wanted.size > 0 &&
-    (first || [...wanted.keys()].some((key) => !existing.has(key)))
+    (first ||
+      [...wanted.keys()].some((key) => !existing.has(key)) ||
+      // Brought back from the Trash into a folder that is gone too.
+      (bringBack && [...wanted.keys()].some((key) => existing.get(key)?.deletedAt !== undefined)))
   ) {
     const made = ensureFolder(c, collection, folder, folderColor === 'auto');
     if (!made.ok) return made;
@@ -237,7 +248,14 @@ export function setProvided(
     newOpId: () => newOpId(deps.ids),
   });
   const ops: Operation[] = [];
-  const result = { added: 0, updated: 0, removed: 0, unchanged: 0, keptPrevious: false };
+  const result = {
+    added: 0,
+    updated: 0,
+    removed: 0,
+    unchanged: 0,
+    keptPrevious: false,
+    trashed: 0,
+  };
 
   for (const [key, event] of wanted) {
     const { id: _id, checked, ...fields } = event;
@@ -271,10 +289,16 @@ export function setProvided(
     }
     let base = before;
     let restored = false;
+    let broughtBack = false;
     if (before.deletedAt !== undefined) {
       if (!c.trashedByExtension(before)) {
-        result.unchanged++;
-        continue;
+        // What the person deleted stays deleted, until they ask for it back.
+        if (!bringBack) {
+          result.unchanged++;
+          result.trashed++;
+          continue;
+        }
+        broughtBack = true;
       }
       ops.push(b.restoreItem(before));
       base = { ...before, deletedAt: undefined, revision: before.revision + 1 };
@@ -293,7 +317,10 @@ export function setProvided(
     else if (checked === true) Reflect.deleteProperty(next, 'hidden');
     const patch = b.patchItem(base, next as unknown as Item);
     if (patch !== undefined) ops.push(patch);
-    if (first && folderId !== undefined && base.directoryId === c.mountDirectoryId) {
+    const home = broughtBack
+      ? folderId !== undefined && (base.directoryId as string | null) !== folderId
+      : first && folderId !== undefined && base.directoryId === c.mountDirectoryId;
+    if (home) {
       const revision = base.revision + (patch === undefined ? 0 : 1);
       ops.push(b.moveItem({ ...(next as unknown as Item), revision }, folderId as DirectoryId));
     }

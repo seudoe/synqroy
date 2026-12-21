@@ -271,11 +271,20 @@ export function createApi(call: Call, events: Events, handlers: Handlers) {
        * made by this call gets a colour that looks as different as it can from every colour in the
        * person's calendar. The colour is chosen once, when the folder is made; the person can change
        * it, and it is never changed for them.
+       *
+       * What the person puts in the Trash stays there. The result's `trashed` says how many
+       * are there, so you can offer to put them back; do so, and only after they ask, by calling
+       * again with `bringBack: true`. They return to their folder, made again if it was deleted.
        */
       set: async (
         collection: string,
         events: readonly ProvidedEvent[],
-        options: { allowEmpty?: boolean; folder?: string; folderColor?: 'auto' } = {},
+        options: {
+          allowEmpty?: boolean;
+          folder?: string;
+          folderColor?: 'auto';
+          bringBack?: boolean;
+        } = {},
       ): Promise<ProvidedResult> => {
         const given: unknown = events;
         if (!Array.isArray(given)) {

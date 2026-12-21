@@ -756,6 +756,7 @@ export class ExtData {
       allowEmpty?: boolean;
       folder?: string;
       folderColor?: 'auto';
+      bringBack?: boolean;
     },
   ): ExtResult<unknown> {
     return setProvided(
@@ -776,6 +777,7 @@ export class ExtData {
       p.allowEmpty === true,
       p.folder,
       p.folderColor,
+      p.bringBack === true,
     );
   }
 

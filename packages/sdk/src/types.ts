@@ -106,6 +106,11 @@ export interface ProvidedResult {
   unchanged: number;
   /** You sent an empty list where there were events, so the previous ones were kept. */
   keptPrevious: boolean;
+  /**
+   * How many of these events the person has put in the Trash. They stay there: what a person
+   * deleted stays deleted, unless you pass `bringBack` after they ask for it. Absent in an older app.
+   */
+  trashed?: number;
 }
 
 export interface BasicItem {

@@ -57,6 +57,8 @@ export const ProvidedResultSchema = z.object({
   unchanged: z.number(),
   /** An empty list arrived where there were events, so the old ones were kept. */
   keptPrevious: z.boolean(),
+  /** Events the person put in the Trash, which stay there unless `bringBack` was asked for. */
+  trashed: z.number(),
 });
 export type ProvidedResult = z.infer<typeof ProvidedResultSchema>;
 

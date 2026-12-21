@@ -126,6 +126,8 @@ export const METHODS = {
         folder: z.string().trim().min(1).max(80).optional(),
         /** `'auto'`: a folder made now gets a colour far from the ones already in the calendar. */
         folderColor: z.literal('auto').optional(),
+        /** Events the person put in the Trash come back (into their folder), on their request. */
+        bringBack: z.boolean().optional(),
       })
       .strict(),
     ['items.provide'],

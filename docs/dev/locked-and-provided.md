@@ -89,6 +89,9 @@ export async function refresh({ api }: ExtensionContext): Promise<void> {
   quarter between them; and so on. The colour is chosen once, when the folder is made. The user can
   change it, and it is never changed for them. A folder the user makes themselves is coloured the
   same way unless they pick a colour.
+- What the person puts in the Trash stays there, and the result says how many in `trashed`. If you
+  want to offer to put them back (a button in your view, say), call again with `bringBack: true`
+  once they ask. The events return to their folder, which is made again if it was deleted too.
 - A collection holds up to 2000 events. Use more than one collection for unrelated lists.
 
 Call it from a [job](items-and-jobs.md#jobs) to keep the list fresh. The app shows the user when you
