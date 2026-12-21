@@ -269,6 +269,23 @@ describe('speech with a capture', () => {
     expect(heard).toBe(1);
   });
 
+  it('shows words that were already written down on this computer, without asking the server', async () => {
+    const r = rig([entry('A')]);
+    let asked = 0;
+    r.transcribe = () => {
+      asked += 1;
+      return Promise.resolve({ text: 'no' });
+    };
+    await r.controller.submit({
+      ...text,
+      instruction: 'tonight. put it in Career',
+      said: 'put it in Career',
+    });
+    expect(r.sent[0]?.text).toContain('<instruction>tonight. put it in Career</instruction>');
+    expect(r.top().message).toContain('You said: “put it in Career”');
+    expect(asked).toBe(0);
+  });
+
   it('waits with the picture while offline', async () => {
     const r = rig();
     r.transcribe = () => Promise.reject(new ApiError(0, 'OFFLINE', 'x'));

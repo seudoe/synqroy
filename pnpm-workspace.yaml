@@ -70,6 +70,8 @@ catalog:
   hono: 4.13.24
   intl-messageformat: 12.2.1
   libsql: 0.5.29
+  # Speech to text on the computer (a native add-on, like libsql); the platform package comes with it.
+  sherpa-onnx-node: 2.0.4
   jsdom: 31.0.1
   lefthook: 2.3.2
   lucide-react: 1.88.0

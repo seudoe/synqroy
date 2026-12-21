@@ -10,6 +10,8 @@ export interface CaptureRequest {
   readonly instruction?: string;
   /** Speech not written down yet: base64 WebM. */
   readonly audio?: string;
+  /** What was said, written down on this computer: shown with the result. */
+  readonly said?: string;
   /** When it was captured. */
   readonly at: string;
 }

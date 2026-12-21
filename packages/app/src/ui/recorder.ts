@@ -14,6 +14,8 @@ export interface Recorder {
   level(): number;
   /** Everything recorded up to now. */
   soFar(): Recording;
+  /** Hears the sound as 16 kHz mono samples while recording (not while paused). */
+  tap(listener: (samples: Float32Array) => void): () => void;
   pause(): void;
   resume(): void;
   stop(): Promise<Recording>;
@@ -42,11 +44,27 @@ export async function startRecorder(): Promise<Recorder> {
   // Without a meter, assume there was something to hear.
   let peak = 0;
   let meter: { context: AudioContext; analyser: AnalyserNode } | undefined;
+  const taps = new Set<(samples: Float32Array) => void>();
   try {
-    const context = new AudioContext();
+    // At 16 kHz, which is what speech recognition takes; the browser does the resampling.
+    const context = new AudioContext({ sampleRate: 16_000 });
     const analyser = context.createAnalyser();
     analyser.fftSize = 1024;
-    context.createMediaStreamSource(stream).connect(analyser);
+    const source = context.createMediaStreamSource(stream);
+    source.connect(analyser);
+    try {
+      await context.audioWorklet.addModule(new URL('pcm-tap.js', document.baseURI).href);
+      const tapper = new AudioWorkletNode(context, 'synqroy-tap');
+      tapper.port.onmessage = (e: MessageEvent<Float32Array>) => {
+        if (taps.size === 0 || made.state !== 'recording') return;
+        for (const listener of taps) listener(e.data);
+      };
+      // Connected only so that it runs; it writes nothing, so nothing is heard.
+      source.connect(tapper);
+      tapper.connect(context.destination);
+    } catch {
+      // No samples for speech on this computer; the recording still works.
+    }
     meter = { context, analyser };
   } catch {
     peak = 1;
@@ -80,6 +98,12 @@ export async function startRecorder(): Promise<Recorder> {
   return {
     level,
     soFar,
+    tap: (listener) => {
+      taps.add(listener);
+      return () => {
+        taps.delete(listener);
+      };
+    },
     pause: () => {
       if (made.state === 'recording') made.pause();
     },
@@ -160,11 +184,14 @@ export function liveWords(
   return stop;
 }
 
-export async function base64(blob: Blob): Promise<string> {
-  const bytes = new Uint8Array(await blob.arrayBuffer());
+export function base64Bytes(bytes: Uint8Array): string {
   let text = '';
   for (let i = 0; i < bytes.length; i += 0x8000) {
     text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   }
   return btoa(text);
+}
+
+export async function base64(blob: Blob): Promise<string> {
+  return base64Bytes(new Uint8Array(await blob.arrayBuffer()));
 }

@@ -526,6 +526,7 @@
   "capture.send": "Read this",
   "capture.whole": "Whole picture",
   "capture.privacy": "Only this area is sent to {provider} to read events. It isn’t stored.",
+  "capture.privacyHere": "Only this area is sent to {provider} to read events. What you say is written down on this computer and never leaves it.",
   "capture.privacyVoice": "Only this area is sent to {provider} to read events. What you say is sent as you speak, to show the words. Neither is stored.",
   "capture.server": "Synqroy’s server",
   "capture.hint": "Drag over what to read. Enter sends, Esc cancels.",

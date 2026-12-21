@@ -773,6 +773,29 @@ export const contract = {
       result: z.object({ text: z.string() }),
       errors: ['VALIDATION_FAILED'],
     }),
+    speechStatus: method({
+      params: z.object({ prepare: bool }),
+      result: z.object({
+        state: z.enum(['ready', 'missing', 'downloading', 'unsupported', 'failed']),
+        percent: z.number().optional(),
+      }),
+      errors: [],
+    }),
+    speechOpen: method({
+      params: z.object({}),
+      result: z.object({ id: z.string().nullable() }),
+      errors: [],
+    }),
+    speechFeed: method({
+      params: z.object({ id: z.string().min(1).max(100), pcm: z.string().min(1).max(2_000_000) }),
+      result: z.object({ text: z.string() }),
+      errors: [],
+    }),
+    speechClose: method({
+      params: z.object({ id: z.string().min(1).max(100), keep: bool }),
+      result: z.object({ text: z.string() }),
+      errors: [],
+    }),
     manage: method({
       params: z.object({
         action: z.enum(['delete', 'rename', 'pin', 'unpin', 'clear', 'sync']),

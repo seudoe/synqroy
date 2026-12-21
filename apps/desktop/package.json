@@ -44,6 +44,7 @@
     "chrono-node": "catalog:",
     "drizzle-orm": "catalog:",
     "libsql": "catalog:",
+    "sherpa-onnx-node": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "zod": "catalog:",

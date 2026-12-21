@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from '
 import { Button } from '@synqroy/ui-kit';
 import type { Box, CaptureBridge, OverlayInit } from '../../capture.js';
 import { t } from '../i18n.js';
+import { listenOnDevice, type Spoken } from '../onDevice.js';
 import { base64, liveWords, startRecorder, type Recorder } from '../recorder.js';
 
 const MIN_EDGE = 16;
@@ -60,6 +61,9 @@ export function Overlay({
   const sent = useRef(false);
   const [heard, setHeard] = useState('');
   const stopLive = useRef<() => void>(() => undefined);
+  const spoken = useRef<Promise<Spoken | undefined>>(Promise.resolve(undefined));
+  const closed = useRef(false);
+  const [here, setHere] = useState(false);
 
   /** Starts once, with the first area; later changes to the area leave it running. */
   const listen = (): void => {
@@ -67,11 +71,16 @@ export function Overlay({
     setVoice('recording');
     recorder.current = startRecorder().then(
       (made) => {
-        stopLive.current = liveWords(
-          made,
-          async (sound) => await bridge.hear(await base64(sound)),
-          setHeard,
-        );
+        // Written down on this computer when it can; otherwise the server writes it down.
+        spoken.current = listenOnDevice(bridge.speech, made, setHeard).catch(() => undefined);
+        void spoken.current.then((onDevice) => {
+          if (closed.current) return;
+          setHere(onDevice !== undefined);
+          stopLive.current =
+            onDevice !== undefined
+              ? () => undefined
+              : liveWords(made, async (sound) => await bridge.hear(await base64(sound)), setHeard);
+        });
         return made;
       },
       () => {
@@ -105,7 +114,9 @@ export function Overlay({
   // The window closing must not leave the microphone on.
   useEffect(
     () => () => {
+      closed.current = true;
       stopLive.current();
+      void spoken.current.then((s) => s?.cancel());
       void recorder.current?.then((r) => r?.cancel());
     },
     [],
@@ -119,22 +130,34 @@ export function Overlay({
   const send = (box: Box): void => {
     if (sent.current) return;
     sent.current = true;
+    closed.current = true;
     stopLive.current();
     void (async () => {
       const made = await (await recorder.current)?.stop();
       recorder.current = undefined;
-      const audio = made?.heard === true ? await base64(made.sound) : undefined;
+      const onDevice = await spoken.current;
+      let words: string | undefined;
+      try {
+        words = await onDevice?.finish();
+      } catch {
+        // Speech on this computer failed: the recording goes to the server instead.
+      }
+      const audio =
+        words === undefined && made?.heard === true ? await base64(made.sound) : undefined;
       await bridge.done({
         kind: 'send',
         area: box,
         redactions: [...redactions],
         ...(instruction.trim() === '' ? {} : { instruction: instruction.trim() }),
         ...(audio === undefined ? {} : { audio }),
+        ...(words === undefined || words === '' ? {} : { spoken: words }),
       });
     })();
   };
   const cancel = (): void => {
+    closed.current = true;
     stopLive.current();
+    void spoken.current.then((s) => s?.cancel());
     void recorder.current?.then((r) => r?.cancel());
     void bridge.done({ kind: 'cancel' });
   };
@@ -343,9 +366,16 @@ export function Overlay({
           </div>
         )}
         <div style={{ opacity: 0.8, textAlign: 'center' }}>
-          {t(init.voice ? 'capture.privacyVoice' : 'capture.privacy', {
-            provider: init.provider ?? t('capture.server'),
-          })}
+          {t(
+            init.voice
+              ? here
+                ? 'capture.privacyHere'
+                : 'capture.privacyVoice'
+              : 'capture.privacy',
+            {
+              provider: init.provider ?? t('capture.server'),
+            },
+          )}
         </div>
         <div style={{ opacity: 0.6 }}>
           {shown === undefined

@@ -3,6 +3,7 @@
  * overlay and the review card. What happens to a capture is in `capture/controller.ts`.
  */
 import { statSync, readFileSync } from 'node:fs';
+import type { SpeechLink } from '@synqroy/app/ipc/speech';
 import {
   BrowserWindow,
   clipboard,
@@ -44,6 +45,8 @@ export interface ShellDeps {
   readonly voice: () => boolean;
   /** A preview of speech still going on. */
   readonly hear: (audio: string) => Promise<string>;
+  /** Speech on this computer. */
+  readonly speech: SpeechLink;
   readonly openSignIn: () => void;
   /** Only the everyday app takes the global shortcut. */
   readonly useShortcut: boolean;
@@ -143,19 +146,40 @@ export class CaptureShell {
         overlay.done(data);
         return;
       }
-      const { kind, area, redactions, instruction, audio } = data;
+      const { kind, area, redactions, instruction, audio, spoken } = data;
       overlay.done({
         kind,
         area,
         redactions,
         ...(instruction === undefined ? {} : { instruction }),
         ...(audio === undefined ? {} : { audio }),
+        ...(spoken === undefined ? {} : { spoken }),
       });
     });
     ipcMain.handle('capture-ui:hear', async (event, audio: unknown) => {
       if (this.overlayFor(event) === undefined) return '';
       if (typeof audio !== 'string' || audio.length === 0 || audio.length > 3_000_000) return '';
       return await this.deps.hear(audio);
+    });
+    ipcMain.handle('capture-ui:speech', async (event, raw: unknown) => {
+      if (this.overlayFor(event) === undefined) return null;
+      const m = raw as {
+        op?: unknown;
+        prepare?: unknown;
+        id?: unknown;
+        pcm?: unknown;
+        keep?: unknown;
+      };
+      const id = typeof m.id === 'string' && m.id.length <= 100 ? m.id : '';
+      const speech = this.deps.speech;
+      if (m.op === 'status') return await speech.status(m.prepare === true);
+      if (m.op === 'open') return await speech.open();
+      if (id === '') return '';
+      if (m.op === 'feed' && typeof m.pcm === 'string' && m.pcm.length <= 2_000_000) {
+        return await speech.feed(id, m.pcm);
+      }
+      if (m.op === 'close') return await speech.close(id, m.keep === true);
+      return '';
     });
     ipcMain.handle('capture-ui:command', async (event, raw: unknown) => {
       const parsed = CardCommandSchema.safeParse(raw);
@@ -320,13 +344,17 @@ export class CaptureShell {
       );
       return;
     }
+    const said = result.spoken?.trim() ?? '';
+    const instruction = [result.instruction?.trim() ?? '', said]
+      .filter((x) => x !== '')
+      .join('. ')
+      .slice(0, 500);
     await this.deps.controller.submit({
       source,
       image: made.dataUrl,
       at: now(),
-      ...(result.instruction === undefined || result.instruction.trim() === ''
-        ? {}
-        : { instruction: result.instruction.trim() }),
+      ...(instruction === '' ? {} : { instruction }),
+      ...(said === '' ? {} : { said }),
       ...(result.audio === undefined ? {} : { audio: result.audio }),
     });
   }

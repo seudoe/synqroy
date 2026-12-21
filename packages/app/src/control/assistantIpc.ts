@@ -1,6 +1,7 @@
 import type { ErrorCode } from '@synqroy/core';
 import type { AssistantSettings } from '../ipc/assistant.js';
 import type { IpcResult } from '../ipc/define.js';
+import type { SpeechLink } from '../ipc/speech.js';
 import type { AssistantController } from './assistant.js';
 
 interface Params {
@@ -8,6 +9,9 @@ interface Params {
   readonly audio: string;
   readonly mime: string;
   readonly live?: boolean;
+  readonly prepare?: boolean;
+  readonly pcm?: string;
+  readonly keep?: boolean;
   readonly threadId: string | null;
   readonly text: string;
   readonly context?: { itemId: string; label: string };
@@ -24,6 +28,7 @@ export async function handleAssistantIpc(
   zone: () => string,
   channel: string,
   raw: unknown,
+  speech?: SpeechLink,
 ): Promise<IpcResult<unknown>> {
   const p = raw as Params & Record<string, unknown>;
   const value = (v: unknown): IpcResult<unknown> => ({ ok: true, value: v ?? {} });
@@ -50,6 +55,14 @@ export async function handleAssistantIpc(
         return value({});
       case 'assistant.transcribe':
         return value(await assistant.transcribe(p.audio, p.mime, p.live));
+      case 'assistant.speechStatus':
+        return value(await (speech?.status(p.prepare === true) ?? { state: 'unsupported' }));
+      case 'assistant.speechOpen':
+        return value({ id: (await speech?.open()) ?? null });
+      case 'assistant.speechFeed':
+        return value({ text: (await speech?.feed(p.id, p.pcm ?? '')) ?? '' });
+      case 'assistant.speechClose':
+        return value({ text: (await speech?.close(p.id, p.keep === true)) ?? '' });
       case 'assistant.manage':
         if ((p.action as string) === 'sync') {
           await assistant.refresh();

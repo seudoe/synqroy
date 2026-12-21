@@ -1,5 +1,6 @@
 /** What passes between the capture windows, the main process and the settings (prompt 10). */
 import type { CaptureDraft } from '@synqroy/core';
+import type { SpeechLink } from './ipc/speech.js';
 
 export type CaptureSource = 'screen' | 'clipboard' | 'file' | 'text';
 
@@ -105,6 +106,8 @@ export type OverlayResult =
       readonly instruction?: string;
       /** What was said while choosing: base64 WebM. */
       readonly audio?: string;
+      /** What was said, already written down on this computer. */
+      readonly spoken?: string;
     }
   | { readonly kind: 'cancel' };
 
@@ -147,6 +150,8 @@ export interface CaptureBridge {
   done(result: OverlayResult): Promise<void>;
   /** The words in speech still going on (base64 WebM). Rejects when they cannot be had. */
   hear(audio: string): Promise<string>;
+  /** Speech on this computer, when it is there. */
+  speech: SpeechLink;
   command(command: CardCommand): Promise<{ confirm?: number }>;
   resize(height: number): Promise<void>;
   onView(cb: (view: CardView) => void): void;

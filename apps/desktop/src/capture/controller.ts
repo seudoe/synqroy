@@ -284,6 +284,7 @@ export class CaptureController {
       section.message = message;
       this.changed();
     };
+    if (request.said !== undefined) section.spoken = `You said: “${request.said}”`;
     const context = this.deps.context();
     const local = Temporal.Instant.from(context.now).toZonedDateTimeISO(context.zone);
     try {

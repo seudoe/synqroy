@@ -3,7 +3,17 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { notify, reportError } from './actions.js';
 import { api, unwrap } from './api.js';
 import { t } from './i18n.js';
+import type { SpeechLink } from '../ipc/speech.js';
+import { listenOnDevice, type Spoken } from './onDevice.js';
 import { base64, liveWords, startRecorder, type Recorder, type Recording } from './recorder.js';
+
+/** Speech recognized on this computer, through the main window's bridge. */
+export const speechHere: SpeechLink = {
+  status: async (prepare) => await unwrap(api.assistant.speechStatus({ prepare })),
+  open: async () => (await unwrap(api.assistant.speechOpen({}))).id,
+  feed: async (id, pcm) => (await unwrap(api.assistant.speechFeed({ id, pcm }))).text,
+  close: async (id, keep) => (await unwrap(api.assistant.speechClose({ id, keep }))).text,
+};
 
 const MAX_SECONDS = 90;
 
@@ -27,6 +37,7 @@ export function useVoice(onWords: (words: string) => void): {
   const [live, setLive] = useState('');
   const [liveOff, setLiveOff] = useState(false);
   const stopLive = useRef<() => void>(() => undefined);
+  const spoken = useRef<Spoken | undefined>(undefined);
   /** Which start is the latest; an earlier one that answers late is thrown away. */
   const attemptNo = useRef(0);
   const words = useRef(onWords);
@@ -39,16 +50,24 @@ export function useVoice(onWords: (words: string) => void): {
   }, []);
 
   const write = useCallback(
-    async ({ sound, heard }: Recording) => {
+    async ({ sound, heard }: Recording, onDevice: Spoken | undefined) => {
       move('writing');
       try {
-        const text = heard
-          ? (
-              await unwrap(
-                api.assistant.transcribe({ audio: await base64(sound), mime: 'audio/webm' }),
-              )
-            ).text
-          : '';
+        let here: string | undefined;
+        try {
+          here = await onDevice?.finish();
+        } catch {
+          // Speech on this computer failed: the recording is sent instead.
+        }
+        const text =
+          here ??
+          (heard
+            ? (
+                await unwrap(
+                  api.assistant.transcribe({ audio: await base64(sound), mime: 'audio/webm' }),
+                )
+              ).text
+            : '');
         if (text === '') notify({ title: t('ai.heardNothing') });
         else words.current(text);
       } catch (e) {
@@ -64,14 +83,18 @@ export function useVoice(onWords: (words: string) => void): {
   const finish = useCallback(
     (save: boolean) => {
       const made = recorder.current;
+      const onDevice = spoken.current;
       recorder.current = undefined;
+      spoken.current = undefined;
       stopLive.current();
       if (made === undefined) {
         // Still asking for the microphone.
         attemptNo.current += 1;
         if (current.current === 'starting') move('idle');
-      } else if (save) void made.stop().then(write);
-      else {
+      } else if (save) {
+        void made.stop().then((recording) => write(recording, onDevice));
+      } else {
+        onDevice?.cancel();
         made.cancel();
         setLive('');
         move('idle');
@@ -92,25 +115,35 @@ export function useVoice(onWords: (words: string) => void): {
         return;
       }
       recorder.current = made;
-      stopLive.current = liveWords(
-        made,
-        async (sound) =>
-          (
-            await unwrap(
-              api.assistant.transcribe({
-                audio: await base64(sound),
-                mime: 'audio/webm',
-                live: true,
-              }),
-            )
-          ).text,
-        setLive,
-        () => {
-          setLiveOff(true);
-        },
-      );
       setLive('');
       setLiveOff(false);
+      const onDevice = await listenOnDevice(speechHere, made, setLive).catch(() => undefined);
+      if (mine !== attemptNo.current) {
+        onDevice?.cancel();
+        made.cancel();
+        return;
+      }
+      spoken.current = onDevice;
+      stopLive.current =
+        onDevice !== undefined
+          ? () => undefined
+          : liveWords(
+              made,
+              async (sound) =>
+                (
+                  await unwrap(
+                    api.assistant.transcribe({
+                      audio: await base64(sound),
+                      mime: 'audio/webm',
+                      live: true,
+                    }),
+                  )
+                ).text,
+              setLive,
+              () => {
+                setLiveOff(true);
+              },
+            );
       setSeconds(0);
       move('recording');
     } catch {

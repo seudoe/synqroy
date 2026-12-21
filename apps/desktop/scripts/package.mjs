@@ -11,7 +11,8 @@
  *
  * electron-builder cannot read pnpm's `catalog:` specs, and the workspace layout is not what it
  * expects, so the app is staged in `.stage/` with a resolved package.json holding only the
- * runtime dependencies that are not bundled (libsql's native module and electron-updater).
+ * runtime dependencies that are not bundled (the native modules libsql and sherpa-onnx-node, and
+ * electron-updater).
  */
 import { execFileSync } from 'node:child_process';
 import {
@@ -67,7 +68,7 @@ const pin = (name) => {
 
 rmSync(stage, { recursive: true, force: true });
 mkdirSync(stage, { recursive: true });
-for (const d of ['main', 'preload', 'data', 'extensions', 'renderer'])
+for (const d of ['main', 'preload', 'data', 'speech', 'extensions', 'renderer'])
   cpSync(join(here, 'dist', d), join(stage, 'dist', d), { recursive: true });
 cpSync(join(here, 'electron-builder.yml'), join(stage, 'electron-builder.yml'));
 cpSync(join(here, 'build'), join(stage, 'build'), { recursive: true });
@@ -87,7 +88,11 @@ writeFileSync(
       author: 'Synqroy contributors',
       main: 'dist/main/index.cjs',
       ...(server === undefined ? {} : { synqroy: { server: new URL(server).origin } }),
-      dependencies: { libsql: pin('libsql'), 'electron-updater': pin('electron-updater') },
+      dependencies: {
+        libsql: pin('libsql'),
+        'electron-updater': pin('electron-updater'),
+        'sherpa-onnx-node': pin('sherpa-onnx-node'),
+      },
       devDependencies: { '@electron/fuses': pin('@electron/fuses') },
     },
     null,

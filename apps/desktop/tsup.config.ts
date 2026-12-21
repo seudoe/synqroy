@@ -7,6 +7,7 @@ export default defineConfig({
     'preload/index': 'src/preload/index.ts',
     'preload/capture': 'src/preload/capture.ts',
     'data/entry': 'src/data/entry.ts',
+    'speech/entry': 'src/speech/entry.ts',
     'extensions/hostPreload': 'src/extensions/hostPreload.ts',
     'extensions/attackRunner': 'src/extensions/attackRunner.ts',
     'extensions/runtimeRunner': 'src/extensions/runtimeRunner.ts',
@@ -20,7 +21,7 @@ export default defineConfig({
   clean: false,
   // The trusted bootstrap files are plain assets served by synqroy-ext://<id>/__host/.
   onSuccess: 'node scripts/copy-host.mjs',
-  external: ['electron', 'libsql'],
+  external: ['electron', 'libsql', 'sherpa-onnx-node'],
   noExternal: [/^@synqroy\//, 'zod', 'drizzle-orm'],
   esbuildOptions(options) {
     options.conditions = ['@synqroy/source', 'import', 'module'];

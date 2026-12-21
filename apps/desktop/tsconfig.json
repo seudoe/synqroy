@@ -5,6 +5,7 @@
     "src/main",
     "src/preload",
     "src/capture",
+    "src/speech",
     "src/data",
     "src/shared",
     "src/extensions",

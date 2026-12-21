@@ -1579,3 +1579,29 @@ one Enter sends what was said (the shortcut pressed again stops and leaves the t
 
 **Left:** the server must be redeployed (an older one refuses `live`, so no words show until the end). Groq's free
 rate limit is about 20 requests a minute for everyone together; a real streaming service would be needed beyond that.
+
+## Speech on this computer (2026-12-21)
+
+**Why:** words while speaking, with no server round trip, no rate limit, and no voice leaving the computer.
+
+**Built**
+
+- `apps/desktop/src/speech/`: a streaming English recognizer (sherpa-onnx, Apache-2.0) in its own utility process.
+  The 71 MB model is fetched once on first use into the app's data folder, pinned to one revision and checked by
+  SHA-256 (`model.ts`). It loads in about 3 s, stays loaded for 5 minutes after the last use, and writes capitals
+  without punctuation, which `tidy()` turns into a sentence.
+- The recorder hands 16 kHz samples (an audio worklet, `renderer/public/pcm-tap.js`) to `onDevice.ts`, which sends them
+  in order and in batches while the recognizer loads and shows the words as they come back.
+- Voice window, Assistant tab and capture use it when the model is there; otherwise the server path (Whisper) runs, as
+  before. If speech on this computer fails at the end, the recording goes to the server.
+- Capture sends the finished words (`spoken`) instead of sound, and says on screen that they stay on this computer.
+- Packaging: `package.mjs` stages `sherpa-onnx-node`; the add-on is unpacked from the asar like libsql.
+
+**Checked for real:** the built app played a recorded sentence through a fake microphone and got the whole sentence back
+word by word; the same from the packaged `app.asar`.
+
+**Left**
+
+- The first use downloads the model (the server path covers that time); nothing on screen says so yet.
+- English only. Accuracy with strong accents is untried; a larger model is a one-line change in `model.ts`.
+- Try it with a real microphone and voice.

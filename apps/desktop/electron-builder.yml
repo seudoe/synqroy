@@ -15,6 +15,7 @@ files:
   - dist/main/**
   - dist/preload/**
   - dist/data/**
+  - dist/speech/**
   - dist/extensions/**
   - dist/renderer/**
   - package.json
@@ -22,6 +23,7 @@ files:
 asarUnpack:
   - '**/node_modules/libsql/**'
   - '**/node_modules/@libsql/**'
+  - '**/node_modules/sherpa-onnx*/**'
 npmRebuild: false
 protocols:
   - name: Synqroy

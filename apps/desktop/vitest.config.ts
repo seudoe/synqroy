@@ -11,6 +11,7 @@ export default defineConfig(
       'src/renderer/main.tsx',
       'src/main/{alerts,captureShell,dataClient,icon,protocol,router,voiceShell}.ts',
       'src/data/entry.ts',
+      'src/speech/entry.ts',
       // Electron-only; exercised for real by test/attack.test.ts and test/runtime.test.ts.
       'src/extensions/{runtime,runtimeRunner,attackRunner,hostWindow,hostPreload,register}.ts',
       'src/extensions/host/**',

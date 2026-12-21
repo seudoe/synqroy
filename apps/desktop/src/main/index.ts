@@ -23,6 +23,7 @@ import {
   nativeTheme,
   Notification,
   safeStorage,
+  utilityProcess,
 } from 'electron';
 import { hostname } from 'node:os';
 import { AccountController } from '@synqroy/app/control/account';
@@ -36,6 +37,7 @@ import { ExtensionRuntime } from '../extensions/runtime.js';
 import type { ChangeBatchDto } from '@synqroy/app/ipc/contract';
 import { startAlerts, type AlertsController } from './alerts.js';
 import { DataClient } from './dataClient.js';
+import { SpeechEngine } from '../speech/engine.js';
 import { defaultServer } from './defaultServer.js';
 import { nextZoom, savedZoom, zoomShortcut, ZOOM_SETTING } from './zoom.js';
 import { isolatedUserData, launchOptions, rendererQuery } from './devHost.js';
@@ -77,6 +79,26 @@ let account: AccountController | undefined;
 let capture: CaptureShell | undefined;
 let captures: CaptureController | undefined;
 let voice: VoiceShell | undefined;
+let speechEngine: SpeechEngine | undefined;
+
+/** Speech on this computer; the model is fetched the first time it is wanted. */
+function speech(): SpeechEngine {
+  speechEngine ??= new SpeechEngine({
+    root: join(app.getPath('userData'), 'speech'),
+    fork: () =>
+      utilityProcess.fork(join(__dirname, '..', 'speech', 'entry.cjs'), [], {
+        serviceName: 'synqroy-speech',
+      }),
+    fetch,
+    supported: ['win32-x64', 'darwin-arm64', 'darwin-x64', 'linux-x64', 'linux-arm64'].includes(
+      `${process.platform}-${process.arch}`,
+    ),
+    log: (line) => {
+      process.stderr.write(`[speech] ${line}\n`);
+    },
+  });
+  return speechEngine;
+}
 let quitting = false;
 let destroyTimer: NodeJS.Timeout | undefined;
 let fatalMessage: string | undefined;
@@ -376,7 +398,8 @@ function createCapture(
       lookUpProvider();
       return provider;
     },
-    voice: () => accounts.api() !== undefined && voiceOffered,
+    voice: () => accounts.api() !== undefined && (voiceOffered || speech().isReady()),
+    speech: speech(),
     hear: async (audio) => {
       const api = accounts.api();
       if (api === undefined) throw new Error('Signed out.');
@@ -525,7 +548,8 @@ if (!app.requestSingleInstanceLock()) {
     registerRouter({
       capture: (channel, params) =>
         handleCaptureIpc(reader.shell, reader.controller, channel, params),
-      assistant: (channel, params) => handleAssistantIpc(helper, aiData, zone, channel, params),
+      assistant: (channel, params) =>
+        handleAssistantIpc(helper, aiData, zone, channel, params, speech()),
       account: (channel, params) =>
         handleAccountIpc(controller, channel, params, saveAs, () =>
           runtime.manager
@@ -632,6 +656,7 @@ if (!app.requestSingleInstanceLock()) {
     extensions?.stop();
     account?.stop();
     data?.stop();
+    speechEngine?.stop();
   });
   // The app lives in the tray: closing every window must not quit it.
   app.on('window-all-closed', () => undefined);
