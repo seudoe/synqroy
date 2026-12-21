@@ -1627,8 +1627,14 @@ word by word; the same from the packaged `app.asar`.
   folder for each kind (`provided.set` with a folder, falling back for older apps). A 6-hour job reads each joined
   item again and publishes what changed. The page can only name an item from the last search it was shown. A popup
   appears once per closing time when a registration closes within the days set (events cannot carry reminders).
-- `ui/`: tabs, search, place, city, team size, open-only, sort, Load more, "I'm participating", and a Participating tab.
-- 22 tests (97 % lines), lint, types, `synqroy validate` and `synqroy package` pass.
+- `ui/`: tabs, search, place, city, team size, open-only, sort, Load more, "I'm participating", a Participating tab, and
+  a filter for participating or not. A left-bar tab (`usen.unstop.tabs`, same page code) shows each kind with how many
+  you joined; clicking one opens the main page on it.
+- Styling uses only the app's public theme variables (`docs/dev/theming.md`: surface, accent, text, status colours,
+  space, radius, control height), so light, dark and density follow the app. First version used a variable that
+  does not exist (`--synqroy-font`, copied from Competitive Programming) and fell back to browser defaults, which is
+  why it looked plain; Competitive Programming's page still has that problem.
+- 23 tests (97 % lines), lint, types, `synqroy validate` and `synqroy package` pass.
 
 **Checked for real:** the built page ran in Electron against live Unstop: all four kinds list, search ("design"
 gave 24 internships), the place filter, Load more, and joining. Round dates read from a live hackathon, internship and
