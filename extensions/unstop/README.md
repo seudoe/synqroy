@@ -1,0 +1,26 @@
+# Unstop
+
+Find hackathons, internships, competitions and jobs on [Unstop](https://unstop.com), and put the ones you join on
+your calendar.
+
+- Open it from the status bar (**Unstop**) or the command "Open Unstop". Tabs for Hackathons, Internships,
+  Competitions and Jobs; search, place (online, in person, hybrid) and "open registration only" are answered by
+  Unstop; city and team size narrow what is already loaded. "Closing soonest" sorts what is loaded; press
+  **Load more** for the next 30.
+- Press **I'm participating** on something: its registration deadline and each round go on your calendar as events
+  only this extension can change. You can still colour them, set reminders and untick them. Press again to take
+  them off.
+- Unstop's own bookkeeping rounds ("Application Screening", "Offer & Hire") are left out. A round that simply runs
+  until registration closes is not shown twice, and one longer than three days shows the day it ends.
+- Each kind has its own folder under Unstop; untick one to hide it.
+- The dates of what you joined are read again every 6 hours (or "Unstop: Update joined dates now"), so a round that
+  moves on Unstop moves on your calendar. Things that ended more than 30 days ago leave the calendar.
+- Settings: switch kinds on and off, and choose how many days before a registration closes you get a popup
+  (0 = never).
+- The page cannot open links; open an event on the calendar for its Unstop link.
+- No account. It only reads Unstop's public listing at `unstop.com/api/public`. The words you search for are sent to
+  Unstop. That interface is not documented by Unstop, so it can change; the extension then says it could not read it
+  and leaves your calendar as it was.
+
+It does not use anything from the app except the extension interface, so it can be developed and packaged alone
+(`pnpm dev` here uses `appPath` in `synqroy.config.json` to find the app).

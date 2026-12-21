@@ -1,0 +1,117 @@
+{
+  "manifestVersion": 1,
+  "id": "usen.unstop",
+  "displayName": "Unstop",
+  "version": "1.0.0",
+  "description": "Find hackathons, internships, competitions and jobs on Unstop; the ones you join go on your calendar.",
+  "icon": "assets/icon.png",
+  "license": "UNLICENSED",
+  "engines": {
+    "synqroy": ">=0.0.0",
+    "api": "^1.0.0"
+  },
+  "main": "dist/extension.js",
+  "platforms": ["desktop"],
+  "capabilities": {
+    "required": [
+      "commands",
+      "network",
+      "storage",
+      "items.provide",
+      "scheduler.background",
+      "views.main"
+    ]
+  },
+  "network": {
+    "origins": ["https://unstop.com"]
+  },
+  "privacy": {
+    "transmits": [
+      {
+        "origin": "https://unstop.com",
+        "purpose": "Search Unstop's public listings (your search words are sent) and read the dates of the ones you join",
+        "dataCategories": ["none"]
+      }
+    ]
+  },
+  "activationEvents": [
+    "onInstall",
+    "onSettingChanged",
+    "onCommand:usen.unstop.open",
+    "onCommand:usen.unstop.sync",
+    "onJob:refresh",
+    "onView:usen.unstop.main"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "usen.unstop.open",
+        "category": "Unstop",
+        "title": "Open Unstop"
+      },
+      {
+        "id": "usen.unstop.sync",
+        "category": "Unstop",
+        "title": "Update joined dates now"
+      }
+    ],
+    "mount": {
+      "displayName": "Unstop"
+    },
+    "jobs": [
+      {
+        "id": "refresh",
+        "every": "PT6H",
+        "requires": "network"
+      }
+    ],
+    "settings": {
+      "type": "object",
+      "properties": {
+        "hackathons": {
+          "type": "boolean",
+          "title": "Hackathons",
+          "default": true
+        },
+        "internships": {
+          "type": "boolean",
+          "title": "Internships",
+          "default": true
+        },
+        "competitions": {
+          "type": "boolean",
+          "title": "Competitions",
+          "default": true
+        },
+        "jobs": {
+          "type": "boolean",
+          "title": "Jobs",
+          "default": true
+        },
+        "remindDays": {
+          "type": "integer",
+          "title": "Tell me this many days before a registration closes (0 = never)",
+          "default": 1,
+          "minimum": 0,
+          "maximum": 14
+        }
+      }
+    },
+    "views": [
+      {
+        "id": "usen.unstop.main",
+        "title": "Unstop",
+        "location": "main",
+        "entry": "dist/ui/index.html"
+      }
+    ],
+    "statusBar": [
+      {
+        "id": "usen.unstop.open",
+        "text": "Unstop",
+        "command": "usen.unstop.open"
+      }
+    ]
+  },
+  "ui": ["dist/ui/index.html"]
+}

@@ -1,0 +1,29 @@
+{
+  "name": "@synqroy/ext-unstop",
+  "version": "1.0.0",
+  "description": "First-party extension: hackathons, internships, competitions and jobs from Unstop.",
+  "private": true,
+  "type": "module",
+  "license": "UNLICENSED",
+  "scripts": {
+    "build": "synqroy build",
+    "dev": "synqroy dev",
+    "validate": "synqroy validate",
+    "package": "synqroy package",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint . --max-warnings=0",
+    "test": "vitest run --coverage",
+    "clean": "node ../../tools/scripts/rm.mjs dist coverage .turbo"
+  },
+  "dependencies": {
+    "synqroy": "workspace:^"
+  },
+  "devDependencies": {
+    "@synqroy/config": "workspace:*",
+    "@vitest/coverage-v8": "catalog:",
+    "eslint": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}
