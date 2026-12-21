@@ -5,6 +5,8 @@
  */
 import type { WriteRequest } from '@synqroy/ai';
 import {
+  folderColors,
+  pickAutoColor,
   AlertSchema,
   OpBuilder,
   Temporal,
@@ -180,6 +182,7 @@ class Planner {
         name,
         kind: 'normal',
         sortKey: appendSortKey(treeOf(this.dirs), parent),
+        color: pickAutoColor(folderColors(this.dirs)),
         hidden: false,
         ownerScope: { type: 'user', id: this.deps.userId },
         revision: 0,

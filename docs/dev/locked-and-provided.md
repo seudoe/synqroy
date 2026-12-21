@@ -82,6 +82,13 @@ export async function refresh({ api }: ExtensionContext): Promise<void> {
   `{ allowEmpty: true }` if the collection really is empty now.
 - `{ folder: 'Holidays' }` puts the collection in a folder of that name inside your extension's own.
   The user can rename it or untick it. It is removed once it is empty.
+- A folder takes the colour of your extension's own, so everything you make looks alike. If you make
+  several folders and want them told apart, pass `folderColor: 'auto'` as well. A folder made by that
+  call gets a colour that looks as different as it can from every colour in the calendar (folders and
+  items): with one other colour, the opposite side of the colour wheel; with two opposite ones, the
+  quarter between them; and so on. The colour is chosen once, when the folder is made. The user can
+  change it, and it is never changed for them. A folder the user makes themselves is coloured the
+  same way unless they pick a colour.
 - A collection holds up to 2000 events. Use more than one collection for unrelated lists.
 
 Call it from a [job](items-and-jobs.md#jobs) to keep the list fresh. The app shows the user when you

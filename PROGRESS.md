@@ -1660,3 +1660,17 @@ stopped being treated as a duplicate.
   mock host (`host.opened`) and `docs/dev/reference/methods.md`. Unstop's page sends `{type:'visit', kind, id}` and the
   extension opens the address it stored, so the page never supplies an address.
 - "Closing soonest" sorts what is loaded, not all of Unstop's results.
+
+## Folder colours, extension logos (Dec 21)
+
+- **Idea:** a new folder gets a colour as different as it can be from every colour in the calendar, the same way
+  wherever it is made: the person (`directories.create`), the assistant, and an extension that passes
+  `folderColor: 'auto'` to `provided.set`. Extensions that do not ask keep one colour for everything.
+- **Built:** `packages/core/src/color/auto.ts` (`pickAutoColor`, `folderColors`): works on the hue wheel over the
+  app's 16 colours: blue first, then the opposite side, then the middle of the widest gap; brown and graphite only
+  once the hues are crowded. `colorsInUse` / `newFolderColor` in `packages/host/src/queries.ts` read what the calendar
+  shows. A test checks the colours match the kit's palette. Folder colour is set only when the folder is made.
+- **Logos:** the extensions list and the extension's page show the logo; a tab whose view has no icon shows the
+  extension's logo (the extension's own details page keeps the puzzle icon). Unstop's icon is an SVG that has a
+  dark-theme rule and mid-tone colours that stay visible if the app theme and the system theme differ.
+- **Left:** the picker only chooses among 16 colours, so "intensity" varies only through brown and graphite.

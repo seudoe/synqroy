@@ -2,7 +2,9 @@
 import {
   evaluate,
   expand,
+  folderColors,
   parseQuery,
+  pickAutoColor,
   periodOverlaps,
   toFilterSpec,
   treeOf,
@@ -61,6 +63,20 @@ export function listDirectories(db: Db, includeDeleted = false): Directory[] {
   );
   return rows.map((r) => parseDirectory(r.json));
 }
+
+/** Every colour the calendar shows: each folder's own or inherited one, and any an item has set. */
+export function colorsInUse(db: Db): string[] {
+  const items = db
+    .all(
+      `SELECT DISTINCT json_extract(json, '$.color') AS color FROM items
+       WHERE deleted_at IS NULL AND json_extract(json, '$.color') IS NOT NULL`,
+    )
+    .map((r) => String(r.color));
+  return [...folderColors(listDirectories(db)), ...items];
+}
+
+/** The colour for a folder that is being made: far from everything in `colorsInUse`. */
+export const newFolderColor = (db: Db): string => pickAutoColor(colorsInUse(db));
 
 export function getItem(db: Db, id: string): Item | undefined {
   const r = db.get('SELECT json FROM items WHERE id = ?', [id]);

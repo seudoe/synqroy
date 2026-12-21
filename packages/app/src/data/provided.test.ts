@@ -219,6 +219,46 @@ describe('a folder for each collection', () => {
   });
 });
 
+describe('colours of folders', () => {
+  const ev = (id: string) => ({ id, title: id, temporal: when(10) });
+  const make = (collection: string, folder: string, extra: object = {}) =>
+    value(
+      call('provided.set', { collection, events: [ev(collection)], folder, ...extra }) as never,
+    );
+  const folderOf = (name: string): Directory | undefined =>
+    svc.db
+      .all('SELECT json FROM directories')
+      .map((r) => JSON.parse(String(r.json)) as never as Directory)
+      .find((d) => d.name === name && d.deletedAt === undefined);
+
+  it("leaves a folder without a colour of its own, so it takes its extension's", () => {
+    make('one', 'Plain');
+    expect(folderOf('Plain')?.color).toBeUndefined();
+  });
+
+  it('gives each folder that asks a colour far from the others, and keeps it', () => {
+    const mine = value(svc.directoriesCreate({ parentId: null, name: 'Mine' }));
+    make('one', 'One', { folderColor: 'auto' });
+    make('two', 'Two', { folderColor: 'auto' });
+    const colours = [mine.color, folderOf('One')?.color, folderOf('Two')?.color];
+    expect(colours.every((c) => c !== undefined)).toBe(true);
+    expect(new Set(colours).size).toBe(3);
+    // Later calls, with other folders in the calendar, leave the colours it chose.
+    value(svc.directoriesCreate({ parentId: null, name: 'Later' }));
+    make('one', 'One', { folderColor: 'auto' });
+    expect(folderOf('One')?.color).toBe(colours[1]);
+  });
+
+  it('gives every new folder of the person a colour, unless they pick one', () => {
+    const a = value(svc.directoriesCreate({ parentId: null, name: 'A' }));
+    const b = value(svc.directoriesCreate({ parentId: null, name: 'B' }));
+    const c = value(svc.directoriesCreate({ parentId: a.id, name: 'C', color: '#112233' }));
+    expect(a.color).toBeDefined();
+    expect(b.color).not.toBe(a.color);
+    expect(c.color).toBe('#112233');
+  });
+});
+
 describe('provided events', () => {
   const ev = (id: string, title: string, hour = 10) => ({ id, title, temporal: when(hour) });
   const set = (events: unknown[], extra: object = {}) =>

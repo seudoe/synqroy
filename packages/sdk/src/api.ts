@@ -266,12 +266,16 @@ export function createApi(call: Call, events: Events, handlers: Handlers) {
        *
        * Send the whole set each time (up to 2000 events, 1 MB). If your fetch failed, don't call
        * this and the previous events stay. An empty list is ignored unless you pass `allowEmpty`.
-       * `folder` puts them in a folder of that name inside your extension's own.
+       * `folder` puts them in a folder of that name inside your extension's own. A folder takes the
+       * colour of your extension's own unless you also pass `folderColor: 'auto'`: then a folder
+       * made by this call gets a colour that looks as different as it can from every colour in the
+       * person's calendar. The colour is chosen once, when the folder is made; the person can change
+       * it, and it is never changed for them.
        */
       set: async (
         collection: string,
         events: readonly ProvidedEvent[],
-        options: { allowEmpty?: boolean; folder?: string } = {},
+        options: { allowEmpty?: boolean; folder?: string; folderColor?: 'auto' } = {},
       ): Promise<ProvidedResult> => {
         const given: unknown = events;
         if (!Array.isArray(given)) {

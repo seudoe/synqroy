@@ -124,6 +124,8 @@ export const METHODS = {
         allowEmpty: z.boolean().optional(),
         /** A folder inside the extension's own, for this collection's events. */
         folder: z.string().trim().min(1).max(80).optional(),
+        /** `'auto'`: a folder made now gets a colour far from the ones already in the calendar. */
+        folderColor: z.literal('auto').optional(),
       })
       .strict(),
     ['items.provide'],

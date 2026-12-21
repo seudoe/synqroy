@@ -750,7 +750,13 @@ export class ExtData {
   private providedSet(
     actor: Principal,
     inst: InstallationRow,
-    p: { collection: string; events: ProvidedEvent[]; allowEmpty?: boolean; folder?: string },
+    p: {
+      collection: string;
+      events: ProvidedEvent[];
+      allowEmpty?: boolean;
+      folder?: string;
+      folderColor?: 'auto';
+    },
   ): ExtResult<unknown> {
     return setProvided(
       {
@@ -769,6 +775,7 @@ export class ExtData {
       p.events,
       p.allowEmpty === true,
       p.folder,
+      p.folderColor,
     );
   }
 

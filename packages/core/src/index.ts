@@ -273,6 +273,14 @@ export {
   type TreeSnapshot,
 } from './tree/index.js';
 export {
+  PALETTE_DOTS,
+  fallbackPaletteId,
+  folderColors,
+  nearestPaletteId,
+  pickAutoColor,
+  type PaletteId,
+} from './color/auto.js';
+export {
   compileAccess,
   compiledAllows,
   diffExposure,

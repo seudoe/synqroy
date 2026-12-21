@@ -27,7 +27,7 @@ import type { ProvidedEvent, ProvidedResult } from '@synqroy/protocol';
 import type { Db } from './db.js';
 import { extError, type ExtError, type ExtResult } from './errors.js';
 import { applyOperations, type PipelineDeps } from './pipeline.js';
-import { listDirectories } from './queries.js';
+import { listDirectories, newFolderColor } from './queries.js';
 import { parseItem } from './store.js';
 
 export interface ProvidedContext {
@@ -86,7 +86,12 @@ const builderFor = (c: FolderContext, actor: Principal): OpBuilder =>
  * The folder called `name` under the extension's own, made if it is not there. Folders belong to
  * the person, so this is done in their name.
  */
-function ensureFolder(c: ProvidedContext, collection: string, name: string): ExtResult<string> {
+function ensureFolder(
+  c: ProvidedContext,
+  collection: string,
+  name: string,
+  autoColor = false,
+): ExtResult<string> {
   const { db } = c.deps;
   const parentId = c.mountDirectoryId as DirectoryId | null;
   const there = listDirectories(db).find((d) => d.parentId === parentId && d.name === name);
@@ -105,6 +110,8 @@ function ensureFolder(c: ProvidedContext, collection: string, name: string): Ext
       revision: 0,
       createdAt: now,
       updatedAt: now,
+      // Chosen now and never again: the person may change it, and nothing here will.
+      ...(autoColor ? { color: newFolderColor(db) } : {}),
     } satisfies Directory;
     const made = applyOperations(c.deps, owner, [builderFor(c, owner).createDirectory(dir)], {
       origin: 'system',
@@ -182,6 +189,7 @@ export function setProvided(
   events: readonly ProvidedEvent[],
   allowEmpty: boolean,
   folder?: string,
+  folderColor?: 'auto',
 ): ExtResult<ProvidedResult> {
   const { deps } = c;
   const actor: Principal = { type: 'installation', id: c.extId as never };
@@ -215,7 +223,7 @@ export function setProvided(
     wanted.size > 0 &&
     (first || [...wanted.keys()].some((key) => !existing.has(key)))
   ) {
-    const made = ensureFolder(c, collection, folder);
+    const made = ensureFolder(c, collection, folder, folderColor === 'auto');
     if (!made.ok) return made;
     folderId = made.value;
   }

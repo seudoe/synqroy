@@ -74,6 +74,7 @@ import {
   selectionClosure,
   getItem,
   listDirectories,
+  newFolderColor,
   queryWindow,
   search,
   specFor,
@@ -246,7 +247,8 @@ export class DataService {
       revision: 0,
       createdAt: now,
       updatedAt: now,
-      ...(p.color === undefined ? {} : { color: p.color }),
+      // No colour asked for: one that looks as different as it can from what is already there.
+      color: p.color ?? newFolderColor(this.db),
       ...(p.icon === undefined ? {} : { icon: p.icon }),
     } satisfies Directory;
     const r = this.apply([new OpBuilder(this.ctx()).createDirectory(dir)]);
