@@ -205,6 +205,8 @@ export type Request =
       readonly page: number;
     }
   | { readonly type: 'join'; readonly kind: Kind; readonly id: number; readonly on: boolean }
+  /** Open an item on Unstop in the browser. The page names it; the address is the one we stored. */
+  | { readonly type: 'visit'; readonly kind: Kind; readonly id: number }
   | { readonly type: 'setting'; readonly key: Kind; readonly on: boolean };
 
 const asRow = (l: Listing): Row => ({ ...l, joined: true });
@@ -333,6 +335,20 @@ export function activate(ctx: ExtensionContext): void {
       await find(request);
     } else if (request.type === 'refresh') {
       await update();
+    } else if (request.type === 'visit') {
+      if (!KINDS.includes(request.kind)) return;
+      const key = keyOf({ kind: request.kind, id: request.id });
+      const state = await read(ctx);
+      const known = state.joined.find((j) => keyOf(j) === key) ?? recent.get(key);
+      if (known === undefined) return;
+      try {
+        await ctx.api.window.openExternal(known.url);
+      } catch (error) {
+        await ctx.api.window.showMessage(
+          `Could not open ${known.title}: ${String(error)}`,
+          'error',
+        );
+      }
     } else if (request.type === 'join') {
       if (!KINDS.includes(request.kind)) return;
       await serial(() => join(request.kind, request.id, request.on));

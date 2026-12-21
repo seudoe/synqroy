@@ -11,6 +11,8 @@ your calendar.
 - Every row says whether you are participating (a green "✓ Participating" mark and a highlighted card), how long
   until registration closes (orange when under 3 days), and the filter "All / Participating / Not participating"
   narrows the list. The **Participating** tab lists only what you joined.
+- **Open on Unstop ↗** on a row opens that page in your browser (the extension uses `window.openExternal`, which only
+  opens `https` addresses on a site listed in the manifest's `network.origins`).
 - Press **I'm participating** on something: its registration deadline and each round go on your calendar as events
   only this extension can change. You can still colour them, set reminders and untick them. Press again to take
   them off.

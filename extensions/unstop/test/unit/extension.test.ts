@@ -300,6 +300,17 @@ describe('unstop', () => {
     expect((t.last('init') as unknown as { mine: unknown[] }).mine).toHaveLength(1);
   });
 
+  it('opens an item on Unstop in the browser, from the address it stored', async () => {
+    const t = host();
+    await t.search();
+    await t.send({ type: 'visit', kind: 'hackathons', id: 1 });
+    expect(t.mock.host.opened).toEqual(['https://unstop.com/hackathons/x-1']);
+    // A page cannot name an item it was not shown, or a kind that does not exist.
+    await t.send({ type: 'visit', kind: 'hackathons', id: 999 });
+    await t.send({ type: 'visit', kind: 'cats' as 'jobs', id: 1 });
+    expect(t.mock.host.opened).toHaveLength(1);
+  });
+
   it('counts what you joined in the left-bar tab, and opens the page on a kind from it', async () => {
     const t = host();
     const tab = 'usen.unstop.tabs';

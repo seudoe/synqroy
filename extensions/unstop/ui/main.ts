@@ -181,8 +181,15 @@ function card(r: Row): HTMLLIElement {
   button.addEventListener('click', () => {
     send({ type: 'join', kind: r.kind, id: r.id, on: !r.joined });
   });
+  const visit = element('button', 'Open on Unstop ↗');
+  visit.setAttribute('aria-label', `Open ${r.title} on Unstop in your browser`);
+  visit.addEventListener('click', () => {
+    send({ type: 'visit', kind: r.kind, id: r.id });
+  });
+  const actions = element('span', '', 'actions');
+  actions.append(button, visit);
   const row = element('li', '', r.joined ? 'card joined' : 'card');
-  row.append(what, button);
+  row.append(what, actions);
   return row;
 }
 

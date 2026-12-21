@@ -138,6 +138,11 @@ ul {
   color: var(--synqroy-selection-text);
   border-color: var(--synqroy-success);
 }
+.actions {
+  display: grid;
+  gap: var(--synqroy-space-2, 0.25rem);
+  justify-items: stretch;
+}
 .what {
   display: grid;
   flex: 1;
