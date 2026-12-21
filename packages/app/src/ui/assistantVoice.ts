@@ -15,6 +15,8 @@ export function useVoice(onWords: (words: string) => void): {
   level: () => number;
   /** What has been heard of the speech still being taken; empty when there is none. */
   live: string;
+  /** Live words could not be had this time; the finished recording still works. */
+  liveOff: boolean;
   toggle: () => void;
   cancel: () => void;
 } {
@@ -23,6 +25,7 @@ export function useVoice(onWords: (words: string) => void): {
   const current = useRef<VoicePhase>('idle');
   const recorder = useRef<Recorder | undefined>(undefined);
   const [live, setLive] = useState('');
+  const [liveOff, setLiveOff] = useState(false);
   const stopLive = useRef<() => void>(() => undefined);
   /** Which start is the latest; an earlier one that answers late is thrown away. */
   const attemptNo = useRef(0);
@@ -102,8 +105,12 @@ export function useVoice(onWords: (words: string) => void): {
             )
           ).text,
         setLive,
+        () => {
+          setLiveOff(true);
+        },
       );
       setLive('');
+      setLiveOff(false);
       setSeconds(0);
       move('recording');
     } catch {
@@ -151,5 +158,13 @@ export function useVoice(onWords: (words: string) => void): {
     [finish],
   );
 
-  return { phase: phase === 'starting' ? 'idle' : phase, seconds, level, live, toggle, cancel };
+  return {
+    phase: phase === 'starting' ? 'idle' : phase,
+    seconds,
+    level,
+    live,
+    liveOff,
+    toggle,
+    cancel,
+  };
 }

@@ -480,6 +480,7 @@
   "voice.close": "Close",
   "voice.level": "Sound level",
   "voice.listening": "Listening… {seconds}s — press Enter to send, Esc to cancel",
+  "voice.liveOff": "Live words are not available right now. What you say will be written down when you press Enter.",
   "voice.placeholder": "What you say appears here. Press Enter to send it.",
   "voice.again": "Speak",
   "capture.mute": "Mute mic",

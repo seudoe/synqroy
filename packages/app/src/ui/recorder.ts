@@ -122,6 +122,7 @@ export function liveWords(
   made: Recorder,
   write: (sound: Blob) => Promise<string>,
   show: (words: string) => void,
+  onGiveUp: () => void = () => undefined,
 ): () => void {
   let over = false;
   let busy = false;
@@ -143,7 +144,10 @@ export function liveWords(
       .catch(() => {
         failures += 1;
         due = Date.now() + RETRY_MS;
-        if (failures >= MAX_FAILURES) stop();
+        if (failures >= MAX_FAILURES) {
+          stop();
+          onGiveUp();
+        }
       })
       .finally(() => {
         busy = false;

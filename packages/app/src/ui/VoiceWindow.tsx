@@ -223,6 +223,9 @@ export function VoiceWindow(): ReactNode {
               : t('ai.writing')}
           </span>
         )}
+        {phase === 'recording' && voice.liveOff && (
+          <InlineMessage tone="info">{t('voice.liveOff')}</InlineMessage>
+        )}
         <textarea
           ref={box}
           rows={3}

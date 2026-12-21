@@ -49,12 +49,14 @@ describe('words while speaking', () => {
     state.size = 10;
     state.heard = true;
     const write = vi.fn(() => Promise.reject(new Error('no')));
-    liveWords(made, write, () => undefined);
+    const gaveUp = vi.fn();
+    liveWords(made, write, () => undefined, gaveUp);
     await vi.advanceTimersByTimeAsync(2000);
     for (let size = 20; size <= 100; size += 10) {
       state.size = size;
       await vi.advanceTimersByTimeAsync(6000);
     }
     expect(write).toHaveBeenCalledTimes(3);
+    expect(gaveUp).toHaveBeenCalledTimes(1);
   });
 });
