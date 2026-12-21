@@ -1649,6 +1649,10 @@ stopped being treated as a duplicate.
 - Unstop's terms page is built in the browser, so I could not read it; robots.txt allows `/api/public/*`. Read it
   before publishing.
 - Not yet tried inside the installed app, signed in.
+- Click a title for the item's page: `{type:'about'}` makes the extension read the detail call again and send the events
+  joining adds (`plan()` in `events.ts`, the same list that is published), prizes, eligibility, skills, job facts and
+  the first 1200 characters of the description as plain text (`plain()` strips tags and decodes entities; the page only
+  ever sets `textContent`). The calendar event description now also says how many events the item added.
 - Views are sandboxed and cannot open links themselves. A new extension call, `window.openExternal(url)` (needs the
   `network` capability), opens the system browser. The host checks it: `https` only, no user name in the address, and the
   origin must match one in the manifest's `network.origins` (wildcards as for `network.fetch`); otherwise it answers
