@@ -1649,5 +1649,10 @@ stopped being treated as a duplicate.
 - Unstop's terms page is built in the browser, so I could not read it; robots.txt allows `/api/public/*`. Read it
   before publishing.
 - Not yet tried inside the installed app, signed in.
-- The page cannot open links (views are sandboxed); the calendar event carries the link.
+- Views are sandboxed and cannot open links themselves. A new extension call, `window.openExternal(url)` (needs the
+  `network` capability), opens the system browser. The host checks it: `https` only, no user name in the address, and the
+  origin must match one in the manifest's `network.origins` (wildcards as for `network.fetch`); otherwise it answers
+  `NETWORK_ORIGIN_DENIED`. Added in `protocol/methods.ts`, `host/contributions.ts`, `sdk/api.ts`, the app runtime, the
+  mock host (`host.opened`) and `docs/dev/reference/methods.md`. Unstop's page sends `{type:'visit', kind, id}` and the
+  extension opens the address it stored, so the page never supplies an address.
 - "Closing soonest" sorts what is loaded, not all of Unstop's results.
