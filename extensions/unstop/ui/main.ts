@@ -116,6 +116,26 @@ function select<T extends string>(
   return made;
 }
 
+/**
+ * Puts a new page in place of the old one. Every redraw builds the fields again, so the one you
+ * are typing in is found by its label and given the cursor back where it was.
+ */
+function show(page: HTMLElement): void {
+  const was = document.activeElement;
+  const label = was instanceof HTMLInputElement ? was.getAttribute('aria-label') : null;
+  const from = was instanceof HTMLInputElement ? was.selectionStart : null;
+  const to = was instanceof HTMLInputElement ? was.selectionEnd : null;
+  root.replaceChildren(page);
+  if (label === null) return;
+  const again = [...root.querySelectorAll('input')].find(
+    (i) => i.getAttribute('aria-label') === label,
+  );
+  if (again === undefined) return;
+  again.focus();
+  // A number field has no cursor to put back.
+  if (from !== null && to !== null) again.setSelectionRange(from, to);
+}
+
 function field(
   label: string,
   value: string,
@@ -203,7 +223,7 @@ function drawAbout(): void {
   wrap.append(bar);
   if (about === undefined) {
     wrap.append(element('p', aboutStatus, 'note'));
-    root.replaceChildren(wrap);
+    show(wrap);
     return;
   }
   const { row: r, events, more } = about;
@@ -270,7 +290,7 @@ function drawAbout(): void {
     ...section('Skills', ...chips(more.skills)),
     ...section('About', ...(more.about === '' ? [] : [element('p', more.about, 'about')])),
   );
-  root.replaceChildren(wrap);
+  show(wrap);
 }
 
 const cap = (text: string): string => `${text[0]?.toUpperCase() ?? ''}${text.slice(1)}`;
@@ -467,7 +487,7 @@ function draw(): void {
   }
   const wrap = element('div', '', 'page');
   wrap.append(...parts);
-  root.replaceChildren(wrap);
+  show(wrap);
 }
 
 /** The left-bar tab: each kind with how many you joined, and what you joined. */
@@ -491,11 +511,49 @@ function drawSide(side: Side): void {
     ...side.tabs.filter((t) => t.on).map((t) => item(t.name, t.joined, t.kind)),
     item('Participating', side.joined, 'joined'),
   );
-  root.replaceChildren(
+  const parts: HTMLElement[] = [
     element('h2', 'Unstop', 'side-title'),
     element('p', 'Numbers are what you joined.', 'note'),
     list,
-  );
+  ];
+  if (side.trashed > 0) {
+    const box = element('div', '', 'trash');
+    const restore = element('button', 'Bring back to calendar');
+    restore.addEventListener('click', () => {
+      restore.disabled = true;
+      send({ type: 'restore' });
+    });
+    box.append(
+      element(
+        'p',
+        side.trashed === 1
+          ? '1 event of what you joined is in the Trash.'
+          : `${String(side.trashed)} events of what you joined are in the Trash.`,
+      ),
+      restore,
+    );
+    parts.push(box);
+  }
+  root.replaceChildren(...parts);
+  watching();
+}
+
+let looking = false;
+/** Only the left-bar tab asks again when you come back to it; the main page has no use for it. */
+function watching(): void {
+  if (looking) return;
+  looking = true;
+  let last = 0;
+  const again = (): void => {
+    if (Date.now() - last < 3000) return;
+    last = Date.now();
+    send({ type: 'check' });
+  };
+  window.addEventListener('focus', again);
+  document.addEventListener('pointerenter', again);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) again();
+  });
 }
 
 synqroy.onMessage((raw) => {

@@ -263,6 +263,10 @@ describe('unstop', () => {
     const paths = t.mock.host.directories.list().map((d) => d.path);
     expect(paths.some((x) => x.endsWith('/Hackathon · Alpha Hack'))).toBe(true);
     expect(paths.some((x) => x.endsWith('/Job · Beta Hack'))).toBe(true);
+    const asked = t.mock.host.rpcLog.filter((c) => c.method === 'provided.set');
+    expect(asked.every((c) => (c.params as { folderColor?: string }).folderColor === 'auto')).toBe(
+      true,
+    );
   });
 
   it('can switch a kind off and on again', async () => {
@@ -399,6 +403,36 @@ describe('unstop', () => {
     expect(description).toContain('Hackathon · Club');
     expect(description).toContain('4 events from this hackathon on your calendar');
     expect(description).toContain('Finale');
+  });
+
+  it('notices events you moved to the Trash and brings them back on request', async () => {
+    const t = host();
+    const tab = 'usen.unstop.tabs';
+    const side = () => t.mock.host.views.messagesTo(tab).at(-1) as Message | undefined;
+    const tell = async (message: object): Promise<void> => {
+      await t.mock.host.views.send(tab, message);
+      await t.mock.host.idle();
+    };
+    await t.search();
+    await t.send({ type: 'join', kind: 'hackathons', id: 1, on: true });
+    const before = t.live().length;
+    await tell({ type: 'check' });
+    expect(side()).toMatchObject({ kind: 'side', trashed: 0 });
+
+    const gone = t.live().slice(0, 2);
+    for (const item of gone) await t.mock.host.items.delete(item.id);
+    expect(t.live()).toHaveLength(before - 2);
+    // Nothing brings them back by itself: what you deleted stays deleted.
+    await t.send({ type: 'refresh' });
+    expect(t.live()).toHaveLength(before - 2);
+    await tell({ type: 'check' });
+    expect(side()).toMatchObject({ trashed: 2 });
+
+    await tell({ type: 'restore' });
+    expect(t.live()).toHaveLength(before);
+    expect(side()).toMatchObject({ trashed: 0 });
+    await tell({ type: 'check' });
+    expect(side()).toMatchObject({ trashed: 0 });
   });
 
   it('counts what you joined in the left-bar tab, and opens the page on a kind from it', async () => {

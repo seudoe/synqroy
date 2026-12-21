@@ -266,3 +266,15 @@ p.about {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.trash {
+  display: grid;
+  gap: var(--synqroy-space-3, 0.5rem);
+  margin-top: var(--synqroy-space-5, 0.75rem);
+  padding: var(--synqroy-space-4, 0.625rem);
+  background: var(--synqroy-surface-raised);
+  border: 1px solid var(--synqroy-warning);
+  border-radius: var(--synqroy-radius-panel, 6px);
+}
+.trash p {
+  margin: 0;
+}

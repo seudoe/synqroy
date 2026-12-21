@@ -47,10 +47,21 @@ const given = new WeakMap<ExtensionContext, Map<string, string>>();
 /** One collection, and so one folder, for each item you joined. */
 const collectionOf = (j: Joined): string => `${j.kind}-${String(j.id)}`;
 
-async function set(ctx: ExtensionContext, name: string, events: ProvidedEvent[], folder: string) {
+async function set(
+  ctx: ExtensionContext,
+  name: string,
+  events: ProvidedEvent[],
+  folder: string,
+  bringBack = false,
+) {
   const options = { allowEmpty: true };
   try {
-    return await ctx.api.provided.set(name, events, { ...options, folder, folderColor: 'auto' });
+    return await ctx.api.provided.set(name, events, {
+      ...options,
+      folder,
+      folderColor: 'auto',
+      ...(bringBack ? { bringBack } : {}),
+    });
   } catch (error) {
     // An app too old to know folders refuses the key; say less.
     if (!String(error).includes('Unrecognized key')) throw error;
@@ -104,6 +115,29 @@ async function publish(ctx: ExtensionContext, state: State): Promise<void> {
       await ctx.api.storage.local.set('used', used);
     }
   }
+}
+
+/**
+ * Asks the app about each item you joined, with the events it already has, and adds up how many of
+ * them you put in the Trash (moving a folder there counts). Nothing is fetched, and nothing changes.
+ * With `back` it puts them on the calendar again, in their folder, made again if it is gone.
+ */
+async function trashTally(ctx: ExtensionContext, state: State, back = false): Promise<number> {
+  let total = 0;
+  for (const j of state.joined) {
+    if (!on(state, j.kind)) continue;
+    const events = eventsFor(j);
+    if (events.length === 0) continue;
+    try {
+      const result = await set(ctx, collectionOf(j), events, folderName(j), back);
+      total += result.trashed ?? 0;
+    } catch (error) {
+      // Too many at once: what is left is counted the next time.
+      if (isSynqroyError(error) && error.code === 'RATE_LIMITED') break;
+      throw error;
+    }
+  }
+  return total;
 }
 
 /** A popup is a courtesy: the app limits how often they appear. */
@@ -237,6 +271,8 @@ export type Message =
         readonly joined: number;
       }[];
       readonly joined: number;
+      /** How many events of what you joined are in the Trash. */
+      readonly trashed: number;
     }
   /** Switch the main page to a kind, or to what you joined. */
   | { readonly kind: 'show'; readonly tab: Kind | 'joined' };
@@ -244,6 +280,10 @@ export type Message =
 export type Request =
   | { readonly type: 'load' }
   | { readonly type: 'refresh' }
+  /** Look again at what is in the Trash. */
+  | { readonly type: 'check' }
+  /** Put what you moved to the Trash back on the calendar. */
+  | { readonly type: 'restore' }
   | { readonly type: 'open'; readonly tab: Kind | 'joined' }
   | {
       readonly type: 'search';
@@ -290,8 +330,29 @@ export function activate(ctx: ExtensionContext): void {
         joined: state.joined.filter((j) => j.kind === kind).length,
       })),
       joined: state.joined.length,
+      trashed,
     } satisfies Message);
   };
+  /** How many events of what you joined are in the Trash, as of the last time we asked. */
+  let trashed = 0;
+  const look = (): Promise<void> =>
+    serial(async () => {
+      trashed = await trashTally(ctx, await read(ctx));
+    });
+  const restore = (): Promise<void> =>
+    serial(async () => {
+      const state = await read(ctx);
+      const count = trashed;
+      await trashTally(ctx, state, true);
+      trashed = 0;
+      await init();
+      await say(
+        ctx,
+        count > 0
+          ? `Unstop: ${String(count)} ${count === 1 ? 'event is' : 'events are'} back on your calendar.`
+          : 'Unstop: nothing was in the Trash.',
+      );
+    });
   // Whatever arrives before the next one starts shares it: switching several settings in a row
   // must not do the same work once per switch.
   const shared = <T>(work: () => Promise<T>): (() => Promise<T>) => {
@@ -402,7 +463,14 @@ export function activate(ctx: ExtensionContext): void {
   const receive = async (raw: unknown): Promise<void> => {
     const request = raw as Request;
     if (request.type === 'load') {
+      await look();
       await init();
+    } else if (request.type === 'check') {
+      // The left-bar tab asks when you come back to it, so a folder you just moved shows up.
+      await look();
+      await init();
+    } else if (request.type === 'restore') {
+      await restore();
     } else if (request.type === 'open') {
       if (request.tab === 'joined' || KINDS.includes(request.tab)) await open(request.tab);
     } else if (request.type === 'search') {

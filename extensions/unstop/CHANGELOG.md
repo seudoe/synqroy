@@ -4,6 +4,10 @@
 
 - First version: browse Unstop's hackathons, internships, competitions and jobs, join what you like, and see its
   registration deadline and rounds on your calendar, kept up to date every 6 hours.
+- If you move an item's folder (or its events) to the Trash, the left-bar tab says so and offers
+  "Bring back to calendar", which puts them back in a folder of their own. Nothing is brought back
+  without that press.
+- Typing in the search, city or team size field keeps the cursor there while the list refreshes.
 - Folder names start with the kind ("Hackathon · …"), and each folder gets its own colour, chosen to
   look different from the colours already in your calendar.
 - A logo that shows on both light and dark themes, in the extensions list, on the extension's page and

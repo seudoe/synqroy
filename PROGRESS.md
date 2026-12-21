@@ -1674,3 +1674,16 @@ stopped being treated as a duplicate.
   extension's logo (the extension's own details page keeps the puzzle icon). Unstop's icon is an SVG that has a
   dark-theme rule and mid-tone colours that stay visible if the app theme and the system theme differ.
 - **Left:** the picker only chooses among 16 colours, so "intensity" varies only through brown and graphite.
+
+## Trash, search focus, logo theme, CP folder colours (Dec 21)
+
+- **Trash:** `provided.set` now reports `trashed` (events the person deleted, folder moves included) and takes
+  `bringBack: true` to restore them into their folder, made again if it was deleted. The Unstop left-bar tab shows
+  "N events are in the Trash" with a "Bring back to calendar" button; it looks again each time the tab is focused.
+  Nothing returns without the press.
+- **Search focus:** every redraw rebuilt the fields, so typing lost the cursor. `show()` in `ui/main.ts` finds the
+  field that had it by its label and gives the cursor back (checked in a simulated page: value and caret survive).
+- **Logo theme:** the app now settles a logo's `prefers-color-scheme` rules itself, from the theme the app is drawn
+  in (`packages/app/src/ui/logoTheme.ts`), so a picture follows the app's dark/light, not the system's.
+- **Competitive Programming** asks for `folderColor: 'auto'`, so each site's folder gets its own colour.
+- **Left:** a platform-level "listen for Trash changes" event would replace the look-on-focus check.
