@@ -8,6 +8,7 @@ import { eventsFor, lastDate, type Joined } from './events.js';
 import { detail, KINDS, NAMES, search, type Kind, type Listing, type Where } from './unstop.js';
 
 const VIEW = 'usen.unstop.main';
+const TAB = 'usen.unstop.tabs';
 const PLACES: readonly Where[] = ['any', 'online', 'offline', 'hybrid'];
 
 /** Something that ended this long ago leaves the calendar. */
@@ -175,11 +176,25 @@ export type Message =
       readonly total: number;
       readonly rows: readonly Row[];
     }
-  | { readonly kind: 'failed'; readonly seq: number; readonly message: string };
+  | { readonly kind: 'failed'; readonly seq: number; readonly message: string }
+  /** The left-bar tab: each kind, how many you joined in it, and whether it is on. */
+  | {
+      readonly kind: 'side';
+      readonly tabs: readonly {
+        readonly kind: Kind;
+        readonly name: string;
+        readonly on: boolean;
+        readonly joined: number;
+      }[];
+      readonly joined: number;
+    }
+  /** Switch the main page to a kind, or to what you joined. */
+  | { readonly kind: 'show'; readonly tab: Kind | 'joined' };
 
 export type Request =
   | { readonly type: 'load' }
   | { readonly type: 'refresh' }
+  | { readonly type: 'open'; readonly tab: Kind | 'joined' }
   | {
       readonly type: 'search';
       readonly seq: number;
@@ -212,6 +227,16 @@ export function activate(ctx: ExtensionContext): void {
       tabs: KINDS.map((kind) => ({ kind, name: NAMES[kind], on: on(state, kind) })),
       mine: [...state.joined].sort((a, b) => a.closes - b.closes).map(asRow),
     });
+    await ctx.api.views.postMessage(TAB, {
+      kind: 'side',
+      tabs: KINDS.map((kind) => ({
+        kind,
+        name: NAMES[kind],
+        on: on(state, kind),
+        joined: state.joined.filter((j) => j.kind === kind).length,
+      })),
+      joined: state.joined.length,
+    } satisfies Message);
   };
   // Whatever arrives before the next one starts shares it: switching several settings in a row
   // must not do the same work once per switch.
@@ -232,9 +257,10 @@ export function activate(ctx: ExtensionContext): void {
   const report = (error: unknown): void => {
     ctx.api.log.warn(String(error));
   };
-  const open = async (): Promise<void> => {
+  const open = async (tab?: Kind | 'joined'): Promise<void> => {
     await ctx.api.views.reveal(VIEW);
     await init();
+    if (tab !== undefined) await post({ kind: 'show', tab });
   };
   const update = async (): Promise<void> => {
     const { changed, failed } = await run();
@@ -301,6 +327,8 @@ export function activate(ctx: ExtensionContext): void {
     const request = raw as Request;
     if (request.type === 'load') {
       await init();
+    } else if (request.type === 'open') {
+      if (request.tab === 'joined' || KINDS.includes(request.tab)) await open(request.tab);
     } else if (request.type === 'search') {
       await find(request);
     } else if (request.type === 'refresh') {
@@ -315,13 +343,14 @@ export function activate(ctx: ExtensionContext): void {
   };
 
   ctx.subscriptions.push(
-    ctx.api.commands.register('usen.unstop.open', open),
+    ctx.api.commands.register('usen.unstop.open', () => open()),
     ctx.api.commands.register('usen.unstop.sync', update),
     ctx.api.scheduler.onJob('refresh', run),
     ctx.api.settings.onDidChange(() => {
       apply().catch(report);
     }),
     ctx.api.views.onDidReceiveMessage(VIEW, receive),
+    ctx.api.views.onDidReceiveMessage(TAB, receive),
   );
   // Nothing is downloaded on install: there is nothing joined yet.
 }

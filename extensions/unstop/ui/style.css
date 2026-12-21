@@ -1,101 +1,204 @@
+/* Only the app's public theme variables (docs/dev/theming.md), so it follows light, dark and density. */
 body {
   margin: 0;
-  padding: 16px;
-  font: var(--synqroy-font, 13px system-ui);
-  color: var(--synqroy-text, CanvasText);
-  background: var(--synqroy-surface, Canvas);
+  padding: var(--synqroy-space-6);
+  font-family: var(--synqroy-font-family);
+  font-size: var(--synqroy-font-size);
+  line-height: var(--synqroy-line-height);
+  color: var(--synqroy-text);
+  background: var(--synqroy-surface);
 }
-.bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  align-items: center;
-  margin-bottom: 12px;
-}
-ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-li {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  padding: 8px 0;
-  border-top: 1px solid var(--synqroy-divider, rgb(128 128 128 / 30%));
-}
-.what {
-  flex: 1;
-  min-width: 0;
-}
-.when {
-  display: block;
-  opacity: 0.7;
-}
-button {
-  font: inherit;
-  color: inherit;
-  background: var(--synqroy-control-bg, ButtonFace);
-  border: 1px solid var(--synqroy-control-border, ButtonBorder);
-  border-radius: 4px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-button[aria-pressed='true'] {
-  font-weight: 600;
+.page {
+  max-width: 60rem;
+  margin: 0 auto;
 }
 h2 {
   flex: 1;
   margin: 0;
-  font-size: 1.3em;
+  font-size: 1.4em;
+  line-height: 1.3;
 }
-button.source {
-  flex: 1;
-  text-align: start;
-  background: none;
-  border: 0;
-  color: inherit;
-}
-button.source[aria-current='true'] {
-  font-weight: 600;
-  text-decoration: underline;
-}
-.settings {
-  display: grid;
-  gap: 8px;
-  margin-top: 12px;
-}
-.tabs,
-.filters {
+.bar {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--synqroy-space-5);
   align-items: center;
-  margin-bottom: 12px;
 }
-.tabs button.tab {
-  background: none;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+  min-block-size: var(--synqroy-control-height);
+  box-sizing: border-box;
+  border: 1px solid var(--synqroy-control-border);
+  border-radius: var(--synqroy-radius-control);
 }
-.tabs button.tab[aria-current='true'] {
-  font-weight: 600;
-  border-bottom-color: currentcolor;
+button {
+  padding: 0 var(--synqroy-space-5);
+  background: var(--synqroy-control-bg);
+  cursor: pointer;
+}
+button:hover {
+  background: var(--synqroy-control-bg-hover);
+}
+button.primary {
+  color: var(--synqroy-on-accent);
+  background: var(--synqroy-accent);
+  border-color: var(--synqroy-accent);
+}
+button.primary:hover {
+  background: var(--synqroy-accent-hover);
+  border-color: var(--synqroy-accent-hover);
 }
 input[type='text'],
 input[type='number'],
 select {
-  font: inherit;
-  color: inherit;
-  background: var(--synqroy-control-bg, Field);
-  border: 1px solid var(--synqroy-control-border, ButtonBorder);
-  border-radius: 4px;
-  padding: 4px 8px;
+  padding: 0 var(--synqroy-space-4);
+  background: var(--synqroy-field-bg);
+}
+input[type='text']:hover,
+input[type='number']:hover,
+select:hover {
+  background: var(--synqroy-field-bg-hover);
 }
 input[type='number'] {
-  width: 7em;
+  inline-size: 7.5em;
+}
+input[type='checkbox'] {
+  min-block-size: 0;
+  accent-color: var(--synqroy-accent);
+}
+:focus-visible {
+  outline: var(--synqroy-focus-width) solid var(--synqroy-focus);
+  outline-offset: 1px;
+}
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--synqroy-space-2);
+  margin: var(--synqroy-space-5) 0;
+  border-bottom: 1px solid var(--synqroy-divider);
+}
+button.tab {
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  color: var(--synqroy-text-muted);
+}
+button.tab:hover {
+  color: var(--synqroy-text);
+  background: none;
+}
+button.tab[aria-selected='true'] {
+  color: var(--synqroy-accent);
+  font-weight: 600;
+  border-bottom-color: var(--synqroy-accent);
+}
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--synqroy-space-3);
+  align-items: center;
+  margin-bottom: var(--synqroy-space-5);
+}
+.check {
+  display: inline-flex;
+  gap: var(--synqroy-space-2);
+  align-items: center;
+}
+ul {
+  display: grid;
+  gap: var(--synqroy-space-3);
+  padding: 0;
+  margin: 0 0 var(--synqroy-space-5);
+  list-style: none;
+}
+.card {
+  display: flex;
+  gap: var(--synqroy-space-5);
+  align-items: center;
+  padding: var(--synqroy-space-4) var(--synqroy-space-5);
+  background: var(--synqroy-surface-raised);
+  border: 1px solid var(--synqroy-divider);
+  border-radius: var(--synqroy-radius-panel);
+}
+.card.joined {
+  background: var(--synqroy-selection-bg);
+  color: var(--synqroy-selection-text);
+  border-color: var(--synqroy-success);
+}
+.what {
+  display: grid;
+  flex: 1;
+  gap: var(--synqroy-space-1);
+  min-width: 0;
+}
+.title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.meta,
+.deadline {
+  color: var(--synqroy-text-muted);
+}
+.card.joined .meta,
+.card.joined .deadline {
+  color: inherit;
+  opacity: 0.85;
+}
+.deadline.soon {
+  color: var(--synqroy-warning);
+  font-weight: 600;
+}
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--synqroy-space-2);
+}
+.badge {
+  padding: 0 var(--synqroy-space-3);
+  font-size: 0.9em;
+  color: var(--synqroy-info);
+  background: var(--synqroy-info-bg);
+  border-radius: 999px;
+}
+.badge.yes {
+  font-weight: 600;
+  color: var(--synqroy-success);
+  background: var(--synqroy-success-bg);
 }
 .note {
-  opacity: 0.7;
+  color: var(--synqroy-text-muted);
+}
+.side-title {
+  margin-bottom: var(--synqroy-space-2);
+}
+ul.side {
+  gap: var(--synqroy-space-1);
+}
+button.side-item {
+  display: flex;
+  justify-content: space-between;
+  inline-size: 100%;
+  background: none;
+  border-color: transparent;
+}
+button.side-item:hover {
+  background: var(--synqroy-control-bg-hover);
+}
+.count {
+  align-self: center;
+  min-inline-size: 1.5em;
+  padding: 0 var(--synqroy-space-3);
+  line-height: 1.4;
+  text-align: center;
+  color: var(--synqroy-text-muted);
+  background: var(--synqroy-control-bg);
+  border-radius: 999px;
+}
+@media (forced-colors: active) {
+  .card.joined {
+    border-width: 2px;
+  }
 }

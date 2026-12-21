@@ -3,10 +3,14 @@
 Find hackathons, internships, competitions and jobs on [Unstop](https://unstop.com), and put the ones you join on
 your calendar.
 
-- Open it from the status bar (**Unstop**) or the command "Open Unstop". Tabs for Hackathons, Internships,
+- Open it from the **Unstop** tab in the left bar (each kind, with how many you joined in it, opens the page on that
+  kind), the status bar, or the command "Open Unstop". The page has tabs for Hackathons, Internships,
   Competitions and Jobs; search, place (online, in person, hybrid) and "open registration only" are answered by
   Unstop; city and team size narrow what is already loaded. "Closing soonest" sorts what is loaded; press
   **Load more** for the next 30.
+- Every row says whether you are participating (a green "✓ Participating" mark and a highlighted card), how long
+  until registration closes (orange when under 3 days), and the filter "All / Participating / Not participating"
+  narrows the list. The **Participating** tab lists only what you joined.
 - Press **I'm participating** on something: its registration deadline and each round go on your calendar as events
   only this extension can change. You can still colour them, set reminders and untick them. Press again to take
   them off.

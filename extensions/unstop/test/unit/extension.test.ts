@@ -290,6 +290,34 @@ describe('unstop', () => {
     expect(url.searchParams.has('searchTerm')).toBe(false);
   });
 
+  it('counts what you joined in the left-bar tab, and opens the page on a kind from it', async () => {
+    const t = host();
+    const tab = 'usen.unstop.tabs';
+    const side = () => t.mock.host.views.messagesTo(tab).at(-1) as Message | undefined;
+    await t.mock.host.views.send(tab, { type: 'load' });
+    await t.mock.host.idle();
+    expect(side()).toMatchObject({
+      kind: 'side',
+      joined: 0,
+      tabs: [{ kind: 'hackathons', on: true, joined: 0 }, {}, {}, { kind: 'jobs' }],
+    });
+    await t.search();
+    await t.send({ type: 'join', kind: 'hackathons', id: 1, on: true });
+    expect(side()).toMatchObject({
+      joined: 1,
+      tabs: [{ kind: 'hackathons', joined: 1 }, { joined: 0 }, { joined: 0 }, { joined: 0 }],
+    });
+    await t.mock.host.views.send(tab, { type: 'open', tab: 'joined' });
+    await t.mock.host.idle();
+    expect(t.last('show')).toMatchObject({ tab: 'joined' });
+    await t.mock.host.views.send(tab, { type: 'open', tab: 'jobs' });
+    await t.mock.host.idle();
+    expect(t.last('show')).toMatchObject({ tab: 'jobs' });
+    await t.mock.host.views.send(tab, { type: 'open', tab: 'cats' });
+    await t.mock.host.idle();
+    expect(t.last('show')).toMatchObject({ tab: 'jobs' });
+  });
+
   it('opens its page from the command', async () => {
     const t = host();
     await t.mock.host.commands.execute('usen.unstop.open');

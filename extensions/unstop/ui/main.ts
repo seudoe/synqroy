@@ -1,10 +1,13 @@
-/** The Unstop page. It only draws and asks; the extension does the downloading and the writing. */
+/** The Unstop page and its left-bar tab. They only draw and ask; the extension does the rest. */
 import { acquireViewApi } from 'synqroy/sdk/view';
 import type { Message, Request, Row } from '../src/extension.js';
 import './style.css';
 
 type Kind = Extract<Request, { type: 'search' }>['kind'];
 type Where = Extract<Request, { type: 'search' }>['where'];
+type Side = Extract<Message, { kind: 'side' }>;
+type Tab = Kind | 'joined';
+type Part = 'all' | 'in' | 'out';
 
 const synqroy = acquireViewApi();
 const root = document.querySelector('#root') ?? document.body;
@@ -25,12 +28,13 @@ function element<K extends keyof HTMLElementTagNameMap>(
 
 /** What the person has chosen. The server-side parts start a new search; the rest only redraw. */
 const view = {
-  tab: 'hackathons' as Kind | 'joined',
+  tab: 'hackathons' as Tab,
   text: '',
   openOnly: true,
   where: 'any' as Where,
   city: '',
   team: 0,
+  part: 'all' as Part,
   latestFirst: false,
 };
 let tabs: Extract<Message, { kind: 'init' }>['tabs'] = [];
@@ -43,12 +47,23 @@ let seq = 0;
 let status = '';
 let timer: number | undefined;
 
+const DAY = 86_400;
+
 const when = (epoch: number): string =>
   new Date(epoch * 1000).toLocaleString(synqroy.environment?.locale, {
     dateStyle: 'medium',
     timeStyle: 'short',
     timeZone: synqroy.environment?.zone,
   });
+
+/** "closes today", "closes in 3 days": the thing you most want to know about a deadline. */
+function left(epoch: number): { text: string; soon: boolean } {
+  const days = (epoch - Date.now() / 1000) / DAY;
+  if (days < 0) return { text: 'Registration closed', soon: false };
+  if (days < 1) return { text: 'Closes today', soon: true };
+  const whole = Math.floor(days);
+  return { text: `Closes in ${String(whole)} day${whole === 1 ? '' : 's'}`, soon: days < 3 };
+}
 
 function ask(next: number): void {
   if (view.tab === 'joined') return;
@@ -116,41 +131,57 @@ function field(
 function shown(): Row[] {
   const list = view.tab === 'joined' ? [...mine] : rows;
   const city = view.city.trim().toLowerCase();
+  const browsing = view.tab !== 'joined';
   return list
-    .filter((r) => view.tab === 'joined' || city === '' || r.city.toLowerCase().includes(city))
+    .filter((r) => !browsing || city === '' || r.city.toLowerCase().includes(city))
     .filter(
       (r) =>
-        view.tab === 'joined' ||
+        !browsing ||
         view.team <= 0 ||
         r.teamMax === 0 ||
         (r.teamMin <= view.team && view.team <= r.teamMax),
     )
+    .filter((r) => !browsing || view.part === 'all' || r.joined === (view.part === 'in'))
     .sort((a, b) => (view.latestFirst ? b.closes - a.closes : a.closes - b.closes));
 }
 
+const cap = (text: string): string => `${text[0]?.toUpperCase() ?? ''}${text.slice(1)}`;
+
 function card(r: Row): HTMLLIElement {
-  const what = element('span', r.title, 'what');
-  const place = r.region === '' ? '' : `${r.region[0]?.toUpperCase() ?? ''}${r.region.slice(1)}`;
-  const team =
-    r.teamMax === 0
-      ? ''
-      : r.teamMax === 1
-        ? 'Solo'
-        : `Team of ${String(r.teamMin)}–${String(r.teamMax)}`;
-  const meta = [r.org, place + (r.city === '' ? '' : ` · ${r.city}`), team]
-    .filter((t) => t.trim() !== '')
-    .join(' · ');
-  what.append(
-    element('span', meta, 'when'),
-    element('span', `Registration closes ${when(r.closes)}`, 'when'),
+  const closing = left(r.closes);
+  const title = element('span', r.title, 'title');
+  const badges = element('span', '', 'badges');
+  if (r.joined) badges.append(element('span', '✓ Participating', 'badge yes'));
+  if (r.region !== '') badges.append(element('span', cap(r.region), 'badge'));
+  if (r.teamMax > 0) {
+    badges.append(
+      element(
+        'span',
+        r.teamMax === 1 ? 'Solo' : `Team of ${String(r.teamMin)}–${String(r.teamMax)}`,
+        'badge',
+      ),
+    );
+  }
+  const meta = [r.org, r.city].filter((t) => t !== '').join(' · ');
+  const deadline = element('span', `${closing.text} · ${when(r.closes)}`, 'deadline');
+  if (closing.soon) deadline.classList.add('soon');
+  const what = element('span', '', 'what');
+  what.append(title, badges);
+  if (meta !== '') what.append(element('span', meta, 'meta'));
+  what.append(deadline);
+  const button = element(
+    'button',
+    r.joined ? 'Leave' : "I'm participating",
+    r.joined ? '' : 'primary',
   );
-  const button = element('button', r.joined ? "✓ I'm participating" : "I'm participating");
-  button.setAttribute('aria-pressed', String(r.joined));
-  button.setAttribute('aria-label', `Participating in ${r.title}`);
+  button.setAttribute(
+    'aria-label',
+    `${r.joined ? 'Stop participating in' : 'Participate in'} ${r.title}`,
+  );
   button.addEventListener('click', () => {
     send({ type: 'join', kind: r.kind, id: r.id, on: !r.joined });
   });
-  const row = element('li');
+  const row = element('li', '', r.joined ? 'card joined' : 'card');
   row.append(what, button);
   return row;
 }
@@ -164,22 +195,28 @@ function draw(): void {
   heading.append(element('h2', 'Unstop'), refresh);
 
   const bar = element('div', '', 'tabs');
+  bar.setAttribute('role', 'tablist');
+  const tabButton = (name: string, current: boolean, go: () => void): HTMLButtonElement => {
+    const button = element('button', name, 'tab');
+    button.setAttribute('role', 'tab');
+    button.setAttribute('aria-selected', String(current));
+    button.addEventListener('click', go);
+    return button;
+  };
   for (const t of tabs.filter((x) => x.on)) {
-    const button = element('button', t.name, 'tab');
-    button.setAttribute('aria-current', String(view.tab === t.kind));
-    button.addEventListener('click', () => {
-      view.tab = t.kind;
-      fresh();
-    });
-    bar.append(button);
+    bar.append(
+      tabButton(t.name, view.tab === t.kind, () => {
+        view.tab = t.kind;
+        fresh();
+      }),
+    );
   }
-  const joined = element('button', `Participating (${String(mine.length)})`, 'tab');
-  joined.setAttribute('aria-current', String(view.tab === 'joined'));
-  joined.addEventListener('click', () => {
-    view.tab = 'joined';
-    draw();
-  });
-  bar.append(joined);
+  bar.append(
+    tabButton(`Participating (${String(mine.length)})`, view.tab === 'joined', () => {
+      view.tab = 'joined';
+      draw();
+    }),
+  );
 
   const sort = select(
     [
@@ -196,7 +233,7 @@ function draw(): void {
   const parts: HTMLElement[] = [heading, bar];
   if (view.tab !== 'joined') {
     const filters = element('div', '', 'filters');
-    const open = element('label');
+    const open = element('label', '', 'check');
     const box = element('input');
     box.type = 'checkbox';
     box.checked = view.openOnly;
@@ -240,12 +277,27 @@ function draw(): void {
         },
         'number',
       ),
-      open,
+      select(
+        [
+          ['all', 'All'],
+          ['in', 'Participating'],
+          ['out', 'Not participating'],
+        ] as const,
+        view.part,
+        (v) => {
+          view.part = v;
+          draw();
+        },
+        'Participation',
+      ),
       sort,
+      open,
     );
     parts.push(filters);
   } else {
-    parts.push(sort);
+    const filters = element('div', '', 'filters');
+    filters.append(sort);
+    parts.push(filters);
   }
 
   const list = shown();
@@ -261,7 +313,7 @@ function draw(): void {
         ? status
         : list.length === 0
           ? 'Nothing matches.'
-          : `Showing ${String(rows.length)} of ${String(total)}.`;
+          : `Showing ${String(list.length)} of ${String(total)}.`;
   if (note !== '') parts.push(element('p', note, 'note'));
   if (view.tab !== 'joined' && status === '' && page > 0 && page < lastPage) {
     const more = element('button', 'Load more');
@@ -270,12 +322,48 @@ function draw(): void {
     });
     parts.push(more);
   }
-  root.replaceChildren(...parts);
+  const wrap = element('div', '', 'page');
+  wrap.append(...parts);
+  root.replaceChildren(wrap);
+}
+
+/** The left-bar tab: each kind with how many you joined, and what you joined. */
+function drawSide(side: Side): void {
+  const go = (tab: Tab): void => {
+    send({ type: 'open', tab });
+  };
+  const item = (name: string, count: number, tab: Tab, off = false): HTMLLIElement => {
+    const button = element('button', '', 'side-item');
+    button.append(element('span', name), element('span', String(count), 'count'));
+    button.addEventListener('click', () => {
+      go(tab);
+    });
+    if (off) button.title = 'Switched off in the settings';
+    const li = element('li');
+    li.append(button);
+    return li;
+  };
+  const list = element('ul', '', 'side');
+  list.append(
+    ...side.tabs.filter((t) => t.on).map((t) => item(t.name, t.joined, t.kind)),
+    item('Participating', side.joined, 'joined'),
+  );
+  root.replaceChildren(
+    element('h2', 'Unstop', 'side-title'),
+    element('p', 'Numbers are what you joined.', 'note'),
+    list,
+  );
 }
 
 synqroy.onMessage((raw) => {
   const message = raw as Message;
-  if (message.kind === 'init') {
+  if (message.kind === 'side') {
+    drawSide(message);
+  } else if (message.kind === 'show') {
+    view.tab = message.tab;
+    if (message.tab === 'joined') draw();
+    else fresh();
+  } else if (message.kind === 'init') {
     const first = tabs.length === 0;
     tabs = message.tabs;
     mine = message.mine;

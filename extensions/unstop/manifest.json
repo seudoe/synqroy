@@ -19,7 +19,8 @@
       "storage",
       "items.provide",
       "scheduler.background",
-      "views.main"
+      "views.main",
+      "views.sidebar"
     ]
   },
   "network": {
@@ -40,7 +41,8 @@
     "onCommand:usen.unstop.open",
     "onCommand:usen.unstop.sync",
     "onJob:refresh",
-    "onView:usen.unstop.main"
+    "onView:usen.unstop.main",
+    "onView:usen.unstop.tabs"
   ],
   "contributes": {
     "commands": [
@@ -103,6 +105,13 @@
         "title": "Unstop",
         "location": "main",
         "entry": "dist/ui/index.html"
+      },
+      {
+        "id": "usen.unstop.tabs",
+        "title": "Unstop",
+        "location": "sidebar",
+        "entry": "dist/ui/index.html",
+        "icon": "assets/tab.svg"
       }
     ],
     "statusBar": [
@@ -111,7 +120,12 @@
         "text": "Unstop",
         "command": "usen.unstop.open"
       }
-    ]
+    ],
+    "activityBar": {
+      "id": "usen.unstop.bar",
+      "title": "Unstop",
+      "icon": "assets/tab.svg"
+    }
   },
   "ui": ["dist/ui/index.html"]
 }
