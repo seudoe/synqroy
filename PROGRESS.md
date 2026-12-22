@@ -1687,3 +1687,26 @@ stopped being treated as a duplicate.
   in (`packages/app/src/ui/logoTheme.ts`), so a picture follows the app's dark/light, not the system's.
 - **Competitive Programming** asks for `folderColor: 'auto'`, so each site's folder gets its own colour.
 - **Left:** a platform-level "listen for Trash changes" event would replace the look-on-focus check.
+
+## Cycle extension (2026-12-22)
+
+**Idea:** step 6 of the plan: a period tracker as an extension (`extensions/cycle`, id `usen.cycle`), with no link to the
+app except `appPath`. Private by construction: no `network` capability, data in the extension's own storage.
+
+**Built:**
+
+- `src/cycle.ts`: pure logic. Cycle lengths from start to start (gaps under 18 or over 90 days ignored), the estimate from
+  the latest six cycles (range = shortest to longest; widened by 3 days either way with fewer than three cycles; nothing
+  with fewer than two periods or a latest start over 90 days old), optional fertile window (start − 19 to start − 13),
+  cycle day, stats, and checked edits (start, end, remove) that refuse the future, repeats and impossible ends.
+- `src/events.ts`: neutral calendar events in a "Cycle" folder (own auto colour): "Cycle day 1" / "Cycle days 1–N" for logged
+  periods (180 days), "Cycle day 1 (expected)" for the range, "Cycle · window (estimate)" if on. No symptoms, mood or notes.
+- `src/remind.ts`: once-per-cycle popup N days before the earliest expected day; "log it" nudge when late (up to 5 days).
+- `src/extension.ts`: storage (`periods`, `days`, `said`), serial writes, hourly job `check`, commands "Open Cycle" and
+  "Period started today", settings (calendar, fertile, remindDays, remindLog), main page and left-bar tab.
+- `ui/`: today card, month grid (logged, expected, window, today, picked, has-notes dot), day panel (flow, symptoms, mood,
+  note), history with averages and two-step remove, themed with the app's variables.
+
+**Checked:** 37 tests; the built page rendered in Electron, dark and light, main page and tab.
+
+**Left:** try it in the app signed in; a user who would really use it should try it (plan says so); no import of past cycles.

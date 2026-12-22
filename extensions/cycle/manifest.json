@@ -1,0 +1,107 @@
+{
+  "manifestVersion": 1,
+  "id": "usen.cycle",
+  "displayName": "Cycle",
+  "version": "0.1.0",
+  "description": "Log your periods, see how your cycle is going and an estimate of the next one on your calendar. Everything stays on your computer.",
+  "icon": "assets/icon.svg",
+  "license": "UNLICENSED",
+  "engines": {
+    "synqroy": ">=0.0.0",
+    "api": "^1.0.0"
+  },
+  "main": "dist/extension.js",
+  "platforms": ["desktop"],
+  "capabilities": {
+    "required": [
+      "commands",
+      "storage",
+      "items.provide",
+      "scheduler.background",
+      "views.main",
+      "views.sidebar"
+    ]
+  },
+  "activationEvents": [
+    "onInstall",
+    "onStartupFinished",
+    "onSettingChanged",
+    "onCommand:usen.cycle.open",
+    "onCommand:usen.cycle.start",
+    "onJob:check",
+    "onView:usen.cycle.main",
+    "onView:usen.cycle.tabs"
+  ],
+  "contributes": {
+    "commands": [
+      { "id": "usen.cycle.open", "category": "Cycle", "title": "Open Cycle" },
+      { "id": "usen.cycle.start", "category": "Cycle", "title": "Period started today" }
+    ],
+    "mount": {
+      "displayName": "Cycle"
+    },
+    "jobs": [
+      {
+        "id": "check",
+        "every": "PT1H",
+        "requires": "none"
+      }
+    ],
+    "settings": {
+      "type": "object",
+      "properties": {
+        "calendar": {
+          "type": "boolean",
+          "title": "Show on the calendar (a neutral \"Cycle day 1\" and the estimate)",
+          "default": true
+        },
+        "fertile": {
+          "type": "boolean",
+          "title": "Also estimate a fertile window (an estimate only, not birth control)",
+          "default": false
+        },
+        "remindDays": {
+          "type": "integer",
+          "title": "Tell me this many days before the next cycle is expected (0 = never)",
+          "default": 2,
+          "minimum": 0,
+          "maximum": 14
+        },
+        "remindLog": {
+          "type": "boolean",
+          "title": "Remind me to log it when it is later than expected",
+          "default": true
+        }
+      }
+    },
+    "views": [
+      {
+        "id": "usen.cycle.main",
+        "title": "Cycle",
+        "location": "main",
+        "entry": "dist/ui/index.html",
+        "icon": "assets/tab.svg"
+      },
+      {
+        "id": "usen.cycle.tabs",
+        "title": "Cycle",
+        "location": "sidebar",
+        "entry": "dist/ui/index.html",
+        "icon": "assets/tab.svg"
+      }
+    ],
+    "statusBar": [
+      {
+        "id": "usen.cycle.open",
+        "text": "Cycle",
+        "command": "usen.cycle.open"
+      }
+    ],
+    "activityBar": {
+      "id": "usen.cycle.bar",
+      "title": "Cycle",
+      "icon": "assets/tab.svg"
+    }
+  },
+  "ui": ["dist/ui/index.html"]
+}
