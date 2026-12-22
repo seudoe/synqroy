@@ -21,6 +21,7 @@ import type {
 } from './assistant.js';
 import type { CaptureState } from '../capture.js';
 import type { AccountDevices, AccountState, OtherExtension, SyncProblems } from './account.js';
+import type { GcalState } from './gcal.js';
 import { entity, method, type ClientApi } from './define.js';
 
 const id = z.string().min(1).max(64);
@@ -925,6 +926,28 @@ export const contract = {
       result: z.object({}),
       errors: [],
     }),
+  },
+  gcal: {
+    state: method({ params: z.object({}), result: entity<GcalState>(), errors: [] }),
+    connect: method({ params: z.object({}), result: entity<GcalState>(), errors: [] }),
+    cancelConnect: method({ params: z.object({}), result: z.object({}), errors: [] }),
+    disconnect: method({ params: z.object({}), result: entity<GcalState>(), errors: [] }),
+    configure: method({
+      params: z.object({
+        patch: z
+          .object({
+            enabled: z.boolean(),
+            calendarId: z.string().min(1).max(300),
+            mode: z.enum(['all', 'only']),
+            folders: z.array(z.string().max(100)).max(2000),
+          })
+          .partial()
+          .strict(),
+      }),
+      result: entity<GcalState>(),
+      errors: ['VALIDATION_FAILED'],
+    }),
+    syncNow: method({ params: z.object({}), result: entity<GcalState>(), errors: [] }),
   },
   backups: {
     list: method({

@@ -10,6 +10,7 @@ export interface AppEvent {
     | 'notification'
     | 'update-ready'
     | 'account'
+    | 'gcal'
     | 'assistant'
     | 'voice-toggle'
     | 'ext-ui';

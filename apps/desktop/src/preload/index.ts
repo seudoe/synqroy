@@ -29,6 +29,7 @@ export interface AppEvent {
     | 'assistant'
     | 'voice-toggle'
     | 'account'
+    | 'gcal'
     | 'ext-ui';
   readonly payload?: unknown;
 }

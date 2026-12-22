@@ -18,6 +18,7 @@ export const MAIN_DOMAINS: ReadonlySet<string> = new Set([
   'capture',
   'window',
   'extensions',
+  'gcal',
 ]);
 
 /** Domains that exist in the contract but are never reachable from the renderer. */

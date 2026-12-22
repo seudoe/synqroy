@@ -29,6 +29,9 @@ import { hostname } from 'node:os';
 import { AccountController } from '@synqroy/app/control/account';
 import { fileStore } from '@synqroy/app/control/files';
 import { loopbackSignIn, sessionFile } from './signIn.js';
+import { GcalController } from '@synqroy/app/control/gcal';
+import { handleGcalIpc } from '@synqroy/app/control/gcalIpc';
+import { gcalLoopback, tokenFile } from './gcalLoopback.js';
 import { handleAccountIpc } from '@synqroy/app/control/accountIpc';
 import { EXTENSION_SCHEME_PRIVILEGES } from '../extensions/register.js';
 import { EXT_SCHEME } from '@synqroy/host/config';
@@ -76,6 +79,7 @@ let data: DataClient | undefined;
 let alerts: AlertsController | undefined;
 let extensions: ExtensionRuntime | undefined;
 let account: AccountController | undefined;
+let gcal: GcalController | undefined;
 let capture: CaptureShell | undefined;
 let captures: CaptureController | undefined;
 let voice: VoiceShell | undefined;
@@ -467,6 +471,7 @@ if (!app.requestSingleInstanceLock()) {
         alerts?.onChange(batch);
         extensions?.onChange(batch);
         account?.poke();
+        gcal?.onChange();
       },
       onFatal: (message) => {
         fatalMessage = message;
@@ -511,6 +516,21 @@ if (!app.requestSingleInstanceLock()) {
       },
     });
     account = controller;
+    const google = new GcalController({
+      data: (op, args) => client.call('xhost.gcal', { op, args }),
+      server: () => controller.state().server,
+      open: (url) => shell.openExternal(url),
+      listen: gcalLoopback,
+      token: tokenFile(join(dir, 'google.json'), {
+        available: () => safeStorage.isAsyncEncryptionAvailable(),
+        encrypt: (s) => safeStorage.encryptStringAsync(s),
+        decrypt: async (b) => (await safeStorage.decryptStringAsync(b)).result,
+      }),
+      emit: (state) => {
+        send('synqroy:event', { type: 'gcal', payload: state });
+      },
+    });
+    gcal = google;
     const aiData = (op: string, args: Record<string, unknown>) =>
       client.call('xhost.ai', { op, args });
     const zone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -548,6 +568,7 @@ if (!app.requestSingleInstanceLock()) {
     registerRouter({
       capture: (channel, params) =>
         handleCaptureIpc(reader.shell, reader.controller, channel, params),
+      gcal: (channel, params) => handleGcalIpc(google, channel, params),
       assistant: (channel, params) =>
         handleAssistantIpc(helper, aiData, zone, channel, params, speech()),
       account: (channel, params) =>
@@ -593,6 +614,9 @@ if (!app.requestSingleInstanceLock()) {
     if (developmentPaths.length === 0) {
       await controller.start().catch((e: unknown) => {
         process.stderr.write(`Sync did not start: ${String(e)}\n`);
+      });
+      await google.start().catch((e: unknown) => {
+        process.stderr.write(`Google Calendar sync did not start: ${String(e)}\n`);
       });
     }
     if (newProfile && options.seed !== undefined) {
@@ -655,6 +679,7 @@ if (!app.requestSingleInstanceLock()) {
     alerts?.stop();
     extensions?.stop();
     account?.stop();
+    gcal?.stop();
     data?.stop();
     speechEngine?.stop();
   });
