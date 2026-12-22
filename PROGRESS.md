@@ -1710,3 +1710,49 @@ app except `appPath`. Private by construction: no `network` capability, data in 
 **Checked:** 37 tests; the built page rendered in Electron, dark and light, main page and tab.
 
 **Left:** try it in the app signed in; a user who would really use it should try it (plan says so); no import of past cycles.
+
+## Remaining to do (2026-12-22)
+
+Kept in one place so nothing is lost. Ordered roughly by what blocks the most.
+
+**Voice recogniser (your call, later).** On-device Whisper base mishears normal speech: you have to talk slowly, and
+"add this in personal folder" came out as "act this in personal fold earn". It affects capture and Ctrl+Alt+A alike.
+Ways to improve it, cheapest first:
+
+- Whisper **small** (375 MB, about 1.5 s per update): a swap of the model files and checksums.
+- A larger or English-tuned model, or `medium`, with a bigger download.
+- Final pass on the server's Groq Whisper when you press Enter (live words stay on-device, the sentence sent is the better
+  one); needs the updated server and a network.
+- A streaming speech service (Deepgram, AssemblyAI): the only path to Claude-style live typing at high accuracy; paid, voice
+  leaves the computer.
+- Tuning: a closer microphone, noise suppression and echo cancellation on the capture stream, a longer tail of silence before
+  cutting a phrase.
+
+**Things only you can do or try**
+
+- Try **Cycle** in the app (from `extensions/cycle`, `pnpm dev`), ideally with someone who would use it. Nothing expected
+  until two periods are logged.
+- Try Unstop signed in inside the installed app after reinstalling it; read Unstop's terms before publishing.
+- Competitive Programming: try it in the app, publish it, retire the old Codeforces extension. Its existing folders keep
+  their old colours until they are removed and made again.
+- Ask college IT whether a read-only assignments permission can be approved (Teams, step 5).
+- Register a GitHub OAuth app with Device Flow on and give the client ID (step 7, below).
+- Unstop logo wordmark (`extensions/unstop/assets/unstop-logo.svg`) and your edits to the codeforces,
+  competitive-programming and unstop manifests are staged but not committed.
+
+**Not built yet (the plan)**
+
+- 7. GitHub, full version: your open pull requests, failed Actions runs, releases, milestones with due dates, a main view
+     by repository with a choice of which to follow, a folder per repository.
+- 8. Groups, a core feature on our server: create a group, invite by email, roles (owner, editor, viewer), group events in
+     their own folder, sync with "who changed it". Open: custom roles, or the three first?
+- 5. Microsoft Teams, waiting on IT.
+
+**Release and housekeeping**
+
+- Commits not pushed: see `git log origin/main..HEAD`. A push redeploys Render; a new installer needs a version bump in
+  `apps/desktop/package.json` (0.5.0 is released).
+- Cycle is not in the installer: extensions are installed from their `.chx` files.
+- Per-kind folders under Unstop (Hackathons, Internships…) would need a platform change for nested folders.
+- Calendar of a second screen: speech is lost if you select on one screen and then select and send on another.
+- No setting yet to turn off listening during capture altogether (only mute each time).
