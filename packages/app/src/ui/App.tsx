@@ -14,6 +14,7 @@ import {
   paletteCommands,
 } from './commands.js';
 import { NotificationCentre } from './NotificationCentre.js';
+import { useGcalToasts } from './GcalToasts.js';
 import { FirstRun } from './FirstRun.js';
 import { QuickAdd } from './QuickAdd.js';
 import { pickPackage } from './installFlow.js';
@@ -176,6 +177,7 @@ function useAutoCheckNewDirectories(): void {
 export function App(): ReactNode {
   useChangeEvents();
   useExtensionEvents();
+  useGcalToasts();
   const extensions = useExtensionUi();
   useTabUpkeep();
   const mainTitle = useMainTitle();

@@ -415,6 +415,61 @@ describe('syncing', () => {
     expect(states.length).toBeGreaterThan(2);
   });
 
+  it('reports each run once: worked, or failed and why', async () => {
+    make('A');
+    await ctl.connect();
+    expect((await ctl.state()).notice).toBeNull();
+    await ctl.configure({ enabled: true });
+    await ctl.run('full');
+    const base = (await ctl.state()).notice!;
+    expect(base).toMatchObject({ ok: true, text: '' });
+    make('Bad');
+    google.refuse = 'Bad';
+    await ctl.run('push');
+    expect((await ctl.state()).notice).toMatchObject({
+      id: base.id + 1,
+      ok: false,
+      text: '1 event could not be sent to Google.',
+    });
+    google.refuse = undefined;
+    await ctl.run('push');
+    expect((await ctl.state()).notice).toMatchObject({ id: base.id + 2, ok: true });
+  });
+
+  it('says nothing when it is not connected or switched on', async () => {
+    make('A');
+    await ctl.run('full');
+    await ctl.connect();
+    await ctl.run('full');
+    expect((await ctl.state()).notice).toBeNull();
+  });
+
+  it('keeps the background check quiet when it works, and says a failure once', async () => {
+    make('A');
+    await ctl.connect();
+    await ctl.configure({ enabled: true });
+    await ctl.run('full');
+    const first = (await ctl.state()).notice?.id;
+    await ctl.run('full', true);
+    expect((await ctl.state()).notice?.id).toBe(first);
+    const deps = ctl as unknown as { deps: { fetch: typeof fetch } };
+    const real = google.fetch;
+    deps.deps.fetch = () => Promise.reject(new TypeError('network'));
+    await ctl.run('full', true);
+    expect((await ctl.state()).notice).toMatchObject({ id: first! + 1, ok: false });
+    await ctl.run('full', true);
+    expect((await ctl.state()).notice?.id).toBe(first! + 1);
+    // A run the person asked for always reports, even with the same failure.
+    await ctl.run('full');
+    expect((await ctl.state()).notice?.id).toBe(first! + 2);
+    deps.deps.fetch = real;
+    await ctl.run('full', true);
+    expect((await ctl.state()).notice?.id).toBe(first! + 2);
+    deps.deps.fetch = () => Promise.reject(new TypeError('network'));
+    await ctl.run('full', true);
+    expect((await ctl.state()).notice?.id).toBe(first! + 3);
+  });
+
   it('picks the saved sign-in up when the app starts', async () => {
     make('Mine');
     await connectAndEnable();

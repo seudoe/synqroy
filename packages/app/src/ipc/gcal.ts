@@ -28,6 +28,18 @@ export interface GcalState {
   /** Changes waiting to go to Google. */
   readonly toSend: number;
   readonly toRemove: number;
+  /** How the last run to report ended: a small toast shows it once. `null` until one has. */
+  readonly notice: GcalNotice | null;
+}
+
+export interface GcalNotice {
+  /** Grows with each run, so a window shows each one once. */
+  readonly id: number;
+  /** Epoch milliseconds when it ended. */
+  readonly at: number;
+  readonly ok: boolean;
+  /** Why it failed, in words for the person; empty when it worked. */
+  readonly text: string;
 }
 
 export interface GcalSettings {

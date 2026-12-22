@@ -6,7 +6,7 @@
  */
 import type { GcalConfig, Plan, PlanEntry } from '../data/gcalData.js';
 import type { IpcResult } from '../ipc/define.js';
-import type { GcalCalendar, GcalSettings, GcalState } from '../ipc/gcal.js';
+import type { GcalCalendar, GcalNotice, GcalSettings, GcalState } from '../ipc/gcal.js';
 
 const API = 'https://www.googleapis.com/calendar/v3';
 const REVOKE = 'https://oauth2.googleapis.com/revoke';
@@ -61,6 +61,11 @@ export class GcalController {
   private box: Loopback | undefined;
   private running: Promise<void> | undefined;
   private again: 'full' | 'push' | undefined;
+  /** Something other than the background check asked for the run that is waiting. */
+  private againLoud = false;
+  private notice: GcalNotice | null = null;
+  /** The last failure the background check reported, so it is not repeated every two minutes. */
+  private quietFailure = '';
   private delay: ReturnType<typeof setTimeout> | undefined;
   private poll: ReturnType<typeof setInterval> | undefined;
 
@@ -110,6 +115,7 @@ export class GcalController {
       syncing: this.busy,
       lastSync: cfg.lastSync,
       lastError: cfg.lastError,
+      notice: this.notice,
       ...counts,
     };
   }
@@ -131,7 +137,7 @@ export class GcalController {
       () => undefined,
     );
     if (this.deps.timers !== false) {
-      this.poll = setInterval(() => void this.run('full'), POLL_MS);
+      this.poll = setInterval(() => void this.run('full', true), POLL_MS);
       this.poll.unref();
     }
     const cfg = await this.config();
@@ -218,7 +224,7 @@ export class GcalController {
         lastSync: '',
       });
       if (this.poll === undefined && this.deps.timers !== false) {
-        this.poll = setInterval(() => void this.run('full'), POLL_MS);
+        this.poll = setInterval(() => void this.run('full', true), POLL_MS);
         this.poll.unref();
       }
     } catch (e) {
@@ -284,23 +290,42 @@ export class GcalController {
   // --- the run ---
 
   /** One run at a time; a request that arrives during one is done straight after it. */
-  run(mode: 'full' | 'push'): Promise<void> {
+  run(mode: 'full' | 'push', background = false): Promise<void> {
     if (this.running !== undefined) {
       this.again = mode === 'full' || this.again === 'full' ? 'full' : 'push';
+      this.againLoud = this.againLoud || !background;
       // Done when the run that follows this request is done, not only the one under way.
       return this.running.then(() => this.running);
     }
-    const current = this.cycle(mode).finally(() => {
+    const current = this.cycle(mode, background).finally(() => {
       this.running = undefined;
       const next = this.again;
+      const loud = this.againLoud;
       this.again = undefined;
-      if (next !== undefined) void this.run(next);
+      this.againLoud = false;
+      if (next !== undefined) void this.run(next, !loud);
     });
     this.running = current;
     return current;
   }
 
-  private async cycle(mode: 'full' | 'push'): Promise<void> {
+  /**
+   * Remember how a run ended, for the toast. The background check says nothing when it worked, and
+   * says a failure once until something changes.
+   */
+  private report(ok: boolean, text: string, background: boolean): void {
+    if (background) {
+      if (ok) {
+        this.quietFailure = '';
+        return;
+      }
+      if (text === this.quietFailure) return;
+      this.quietFailure = text;
+    } else if (ok) this.quietFailure = '';
+    this.notice = { id: (this.notice?.id ?? 0) + 1, at: this.now(), ok, text };
+  }
+
+  private async cycle(mode: 'full' | 'push', background: boolean): Promise<void> {
     const cfg = await this.config();
     if (!this.connected || !cfg.enabled) return;
     this.busy = true;
@@ -308,15 +333,16 @@ export class GcalController {
     try {
       if (mode === 'full') await this.pull(cfg);
       const failed = await this.send(cfg);
-      await this.setConfig({
-        lastSync: new Date(this.now()).toISOString(),
-        lastError:
-          failed === 0
-            ? ''
-            : `${String(failed)} ${failed === 1 ? 'event' : 'events'} could not be sent to Google.`,
-      });
+      const problem =
+        failed === 0
+          ? ''
+          : `${String(failed)} ${failed === 1 ? 'event' : 'events'} could not be sent to Google.`;
+      await this.setConfig({ lastSync: new Date(this.now()).toISOString(), lastError: problem });
+      this.report(problem === '', problem, background);
     } catch (e) {
-      await this.setConfig({ lastError: this.explain(e) }).catch(() => undefined);
+      const text = this.explain(e);
+      await this.setConfig({ lastError: text }).catch(() => undefined);
+      this.report(false, text, background);
     } finally {
       this.busy = false;
       await this.push();

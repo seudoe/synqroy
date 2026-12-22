@@ -364,6 +364,8 @@
   "ai.tabDetails": "Details",
   "ai.tabAssistant": "Assistant",
   "gcal.title": "Google Calendar",
+  "gcal.toastOk": "Google Calendar synced",
+  "gcal.toastFailed": "Google Calendar sync failed",
   "gcal.intro": "Keep Synqroy and your Google Calendar the same. What you add here appears in Google, and what you add in Google appears here. When both change, the later edit wins.",
   "gcal.connect": "Connect Google Calendar",
   "gcal.waiting": "Finish signing in in your browser.",
