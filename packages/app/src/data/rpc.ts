@@ -29,6 +29,13 @@ export function handleCall(
     return handler(parsed.data as never);
   } catch (e) {
     log(`handler ${channel} failed`, e);
-    return err({ code: 'INTERNAL', message: 'Something went wrong. Your data was not changed.' });
+    // Which call failed and why, so that a report can say more than "something went wrong".
+    return err({
+      code: 'INTERNAL',
+      message: `Something went wrong (${channel}). Your data was not changed.`,
+      details: [
+        { path: channel, message: (e instanceof Error ? e.message : String(e)).slice(0, 200) },
+      ],
+    });
   }
 }
