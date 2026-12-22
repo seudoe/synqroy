@@ -115,19 +115,8 @@ export const viewPages =
     return viewDocument(view.entry, read, bootstrap);
   };
 
-export function extensionsDomain(
-  runtime: ExtensionRuntime,
-  server: () => ApiClient | undefined,
-): Handle {
-  return async (channel, params) => {
-    const result = await handleExtensionsIpc(runtime, channel, params);
-    if (channel === 'extensions.uninstall' && result.ok) {
-      void server()
-        ?.removeInstallation((params as { id: string }).id)
-        .catch(() => undefined);
-    }
-    return result;
-  };
+export function extensionsDomain(runtime: ExtensionRuntime): Handle {
+  return (channel, params) => handleExtensionsIpc(runtime, channel, params);
 }
 
 interface InstalledHere {

@@ -196,7 +196,7 @@ export async function boot(root: HTMLElement, worker: WorkerLike): Promise<void>
       assistant: (channel, params) => handleAssistantIpc(assistant, aiData, zone, channel, params),
       shell,
       window: () => Promise.resolve({ ok: true, value: {} }),
-      extensions: extensionsDomain(extensions, () => controller.api()),
+      extensions: extensionsDomain(extensions),
     },
   });
   late.web = bridge;
@@ -274,8 +274,13 @@ export async function boot(root: HTMLElement, worker: WorkerLike): Promise<void>
   });
   late.alerts = alerts;
   late.extensions = extensions;
-  // The calendar works even if extensions cannot start.
-  extensions.start().catch(() => undefined);
+  // The calendar works even if extensions cannot start. What the account has installed on other
+  // devices is fetched first, one at a time, so that it starts with the rest.
+  extensions
+    .restoreFromAccount()
+    .catch(() => [])
+    .then(() => extensions.start())
+    .catch(() => undefined);
   setInterval(() => {
     // The next tick tries again; there is nothing for the person to do about a failure.
     assistant.tick().catch(() => undefined);

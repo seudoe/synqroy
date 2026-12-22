@@ -3,7 +3,7 @@
  * data service. Everything that differs between a desktop and a browser is in `Platform`; picking a
  * package to install is in each app's subclass.
  */
-import { err, ok, type Result } from '@synqroy/core';
+import { err, ok, type Capability, type Result } from '@synqroy/core';
 import type { ApiClient } from '@synqroy/api-client';
 import { API_VERSION, methodDef } from '@synqroy/protocol';
 import { AuthBroker } from '@synqroy/host/auth';
@@ -102,6 +102,8 @@ export abstract class ExtensionRuntime {
   private readonly jobs = new Map<string, JobState>();
   private readonly crashes = new Map<string, number[]>();
   private timer: ReturnType<typeof setInterval> | undefined;
+  /** What is installed here has been told to the account since signing in. */
+  private reported = false;
   private readonly upgrading = new Map<string, number>();
   private readonly notify: (id: string, title: string, body: string, itemId?: string) => void;
 
@@ -483,6 +485,79 @@ export abstract class ExtensionRuntime {
     return true;
   }
 
+  /**
+   * Tells the account what is installed here and how it was approved, so a browser or another
+   * computer can find it. Development folders stay on this computer.
+   */
+  async reportInstalls(only?: string): Promise<void> {
+    const api = this.deps.server?.();
+    if (api === undefined) return;
+    for (const e of this.manager.list()) {
+      if (e.dev || (only !== undefined && e.id !== only)) continue;
+      await api
+        .saveInstallation(e.id, {
+          version: e.version,
+          name: e.name,
+          enabled: e.status === 'active',
+          capabilities: e.approved,
+          origins: e.approvedOrigins,
+          manageOwnItems: e.manageOwnItems,
+        })
+        .catch(() => undefined);
+    }
+  }
+
+  /** Takes an extension off the account's list of what is installed. */
+  async forgetInstall(id: string): Promise<void> {
+    await this.deps
+      .server?.()
+      ?.removeInstallation(id)
+      .catch(() => undefined);
+  }
+
+  /**
+   * Installs, one at a time, what the account has installed elsewhere and is published in the
+   * marketplace. Only what was already approved is approved again: an extension that now asks for
+   * more, or is not in the marketplace, is left for the person to install themselves.
+   */
+  async restoreFromAccount(): Promise<string[]> {
+    const api = this.deps.server?.();
+    if (api === undefined || this.deps.safeMode) return [];
+    const { installations } = await api.installations();
+    const restored: string[] = [];
+    for (const record of installations) {
+      if (this.manager.ids().includes(record.id)) continue;
+      const before = record.data as {
+        enabled?: boolean;
+        capabilities?: string[];
+        origins?: string[];
+        manageOwnItems?: boolean;
+      };
+      const approved = new Set(before.capabilities ?? []);
+      const staged = await this.store.stage(record.id).catch(() => undefined);
+      if (!staged?.ok) continue;
+      const pending = staged.value;
+      if (!pending.required.every((c) => approved.has(c))) {
+        this.manager.cancel(pending.token);
+        continue;
+      }
+      const installed = await this.manager.install(pending.token, {
+        capabilities: [...pending.required, ...pending.optional].filter((c) =>
+          approved.has(c),
+        ) as Capability[],
+        origins: (before.origins ?? pending.origins).filter((o) => pending.origins.includes(o)),
+        manageOwnItems: before.manageOwnItems ?? true,
+      });
+      if (!installed.ok) continue;
+      this.store.installed(pending.token, record.id);
+      this.installed(record.id, false);
+      if (before.enabled === false) await this.manager.setEnabled(record.id, false);
+      restored.push(record.id);
+      this.deps.emit({ type: 'changed' });
+    }
+    return restored;
+  }
+
   /** After an install or update, if the extension asked to hear about it. */
   installed(id: string, upgraded: boolean): void {
     const reason = upgraded ? 'onUpgrade' : 'onInstall';
@@ -504,6 +579,11 @@ export abstract class ExtensionRuntime {
 
   private async tick(): Promise<void> {
     this.supervisor.tick();
+    const signedIn = this.deps.server?.() !== undefined;
+    if (signedIn && !this.reported) {
+      this.reported = true;
+      void this.reportInstalls();
+    } else if (!signedIn) this.reported = false;
     if (!this.deps.safeMode) this.store.maybeCheck();
     if (this.ticking) return;
     this.ticking = true;

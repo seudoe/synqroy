@@ -116,21 +116,29 @@ export async function handleExtensionsIpc(
       if (r.ok) {
         runtime.store.installed(p.token, r.value.id);
         runtime.installed(r.value.id, r.value.previousVersion !== null);
+        void runtime.reportInstalls(r.value.id);
       }
       return reply(r);
     }
     case 'extensions.cancelPending':
       m.cancel(p.token);
       return { ok: true, value: {} };
-    case 'extensions.setEnabled':
-      return reply(await m.setEnabled(p.id, p.enabled));
+    case 'extensions.setEnabled': {
+      const r = await m.setEnabled(p.id, p.enabled);
+      if (r.ok) void runtime.reportInstalls(p.id);
+      return reply(r);
+    }
     case 'extensions.setApproval': {
       const r = await m.setApproval(p.id, approvalOf(p));
       runtime.permissionsChanged();
+      if (r.ok) void runtime.reportInstalls(p.id);
       return reply(r);
     }
-    case 'extensions.uninstall':
-      return reply(await m.uninstall(p.id, p.deleteItems));
+    case 'extensions.uninstall': {
+      const r = await m.uninstall(p.id, p.deleteItems);
+      if (r.ok) void runtime.forgetInstall(p.id);
+      return reply(r);
+    }
     case 'extensions.rollback': {
       const back = await m.rollback(p.id);
       // The earlier version may have been taken back too.

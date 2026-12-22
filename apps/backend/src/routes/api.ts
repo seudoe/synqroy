@@ -192,6 +192,9 @@ export function apiRoutes(deps: Deps): Hono<Env> {
           name: z.string().max(100),
           enabled: z.boolean(),
           capabilities: z.array(z.string().max(60)).max(60),
+          /** Which sites were approved, and whether it may manage its own items: for another device. */
+          origins: z.array(z.string().max(200)).max(50).optional(),
+          manageOwnItems: z.boolean().optional(),
           settings: z.record(z.string(), z.unknown()).default({}),
         })
         .strict(),

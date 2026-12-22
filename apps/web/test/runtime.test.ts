@@ -7,7 +7,7 @@ import type { HostLike } from '@synqroy/app/extensions/supervisor';
 import type { ExtensionInfoDto, PendingInstallDto } from '@synqroy/app/ipc/contract';
 import { ApiError, type ApiClient } from '@synqroy/api-client';
 import { readFileSync } from 'node:fs';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   extensionsDomain,
   installedList,
@@ -37,11 +37,14 @@ describe('extensions in the browser', () => {
     const handlers = buildHandlers(service);
     const started: string[] = [];
     const removed: string[] = [];
+    const saved: { id: string; data: Record<string, unknown> }[] = [];
     const posted: unknown[] = [];
     let main = '';
     const server = () =>
       ({
         removeInstallation: (id: string) => Promise.resolve(void removed.push(id)),
+        saveInstallation: (id: string, data: Record<string, unknown>) =>
+          Promise.resolve(void saved.push({ id, data })),
         lease: () => Promise.resolve({ granted: true }),
       }) as unknown as ApiClient;
     const key = await newKey();
@@ -74,7 +77,7 @@ describe('extensions in the browser', () => {
       () => Promise.resolve({ size: chx.length, bytes: () => Promise.resolve(chx) }),
     );
     await runtime.start();
-    const extensions = extensionsDomain(runtime, server);
+    const extensions = extensionsDomain(runtime);
     const call = async <T>(channel: string, params: unknown): Promise<T> => {
       const r = await extensions(channel, params);
       if (!r.ok) throw new Error(r.error.message);
@@ -104,7 +107,94 @@ describe('extensions in the browser', () => {
 
     await call('extensions.uninstall', { id: pending.id, deleteItems: true });
     expect(await call('extensions.list', {})).toEqual([]);
-    expect(removed).toEqual([pending.id]);
+    await expect.poll(() => removed).toEqual([pending.id]);
+    // The account was told what was installed, and how it was approved.
+    expect(saved[0]).toMatchObject({
+      id: pending.id,
+      data: { name: 'Indian holidays', enabled: true, manageOwnItems: true },
+    });
+    runtime.stop();
+    service.close();
+  });
+
+  it('installs what the account has installed elsewhere, with the approval it already has', async () => {
+    const service = new DataService({
+      dir: '/synqroy-restore',
+      appVersion: '0.0.0',
+      platform: 'web',
+      systemZone: 'UTC',
+      onChange: () => undefined,
+    });
+    const handlers = buildHandlers(service);
+    const started: string[] = [];
+    let records: { id: string; data: Record<string, unknown> }[] = [];
+    const server = () =>
+      ({
+        installations: () => Promise.resolve({ installations: records }),
+        saveInstallation: () => Promise.resolve(),
+        removeInstallation: () => Promise.resolve(),
+        lease: () => Promise.resolve({ granted: true }),
+      }) as unknown as ApiClient;
+    const key = await newKey();
+    const runtime = new WebRuntime(
+      {
+        platform: webPlatform({
+          server,
+          createHost: (request): HostLike => {
+            started.push(request.id);
+            return {
+              pid: () => 0,
+              post: () => undefined,
+              onMessage: () => undefined,
+              onClosed: () => undefined,
+              destroy: () => undefined,
+            };
+          },
+          cipher: secretCipher(() => Promise.resolve(key)),
+          notify: () => undefined,
+          openExternal: () => undefined,
+          onSleep: () => undefined,
+        }),
+        call: (channel, params) => Promise.resolve(handleCall(handlers, channel, params)),
+        safeMode: false,
+        openItem: () => undefined,
+        emit: () => undefined,
+        server,
+      },
+      () => Promise.resolve({ size: chx.length, bytes: () => Promise.resolve(chx) }),
+    );
+    await runtime.start();
+    // The marketplace hands over the same package the account's other device installed.
+    const fromStore = () =>
+      runtime.manager.stage({ kind: 'zip', data: Buffer.from(chx), fromStore: true });
+    vi.spyOn(runtime.store, 'stage').mockImplementation(fromStore);
+    const staged = await fromStore();
+    if (!staged.ok) throw new Error('could not stage');
+    const { id, required, optional } = staged.value;
+    runtime.manager.cancel(staged.value.token);
+
+    // Nothing recorded as approved: it asks for more than was agreed, so it is left alone.
+    records = [{ id, data: { name: 'X', version: '1.1.0', enabled: true, capabilities: [] } }];
+    if (required.length > 0) {
+      expect(await runtime.restoreFromAccount()).toEqual([]);
+      expect(runtime.manager.ids()).toEqual([]);
+    }
+
+    records = [
+      {
+        id,
+        data: {
+          name: 'X',
+          version: '1.1.0',
+          enabled: false,
+          capabilities: [...required, ...optional],
+        },
+      },
+    ];
+    expect(await runtime.restoreFromAccount()).toEqual([id]);
+    expect(runtime.manager.list().map((e) => [e.id, e.status])).toEqual([[id, 'disabled']]);
+    // Already here: nothing more to do.
+    expect(await runtime.restoreFromAccount()).toEqual([]);
     runtime.stop();
     service.close();
   });

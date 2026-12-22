@@ -357,6 +357,8 @@ export function createApiClient(options: ClientOptions) {
         name: string;
         enabled: boolean;
         capabilities: readonly string[];
+        origins?: readonly string[];
+        manageOwnItems?: boolean;
       },
     ) => done('PUT', `/v1/installations/${encodeURIComponent(id)}`, data),
     removeInstallation: (id: string) =>

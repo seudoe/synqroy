@@ -458,8 +458,8 @@ export class AccountController {
   }
 
   /**
-   * Tells the account what is installed here and returns what is installed elsewhere but not here.
-   * Nothing is installed automatically: access is approved on each device.
+   * Returns what the account has installed elsewhere but not here. The browser installs these by
+   * itself, with the approval they already have; this list is for the rest.
    */
   async otherExtensions(
     local: readonly {
@@ -472,7 +472,7 @@ export class AccountController {
   ): Promise<OtherExtension[]> {
     const client = this.api();
     if (client === undefined) return [];
-    for (const { id, ...rest } of local) await client.saveInstallation(id, rest);
+    // What is installed here is reported by the extension runtime, with how it was approved.
     const here = new Set(local.map((e) => e.id));
     const { installations } = await client.installations();
     return installations
