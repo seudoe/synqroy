@@ -212,6 +212,23 @@ CREATE TABLE sync_problems (
 );
 `,
   },
+  {
+    version: 4,
+    name: 'google-calendar',
+    sql: `
+CREATE TABLE gcal_links (
+  item_id TEXT PRIMARY KEY,
+  calendar_id TEXT NOT NULL,
+  google_id TEXT NOT NULL,
+  etag TEXT,
+  revision INTEGER NOT NULL,
+  hash TEXT NOT NULL,
+  synced_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX gcal_links_google ON gcal_links(calendar_id, google_id);
+CREATE TABLE gcal_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+`,
+  },
 ];
 
 export const CURRENT_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? 0;

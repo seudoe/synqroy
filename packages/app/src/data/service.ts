@@ -465,6 +465,13 @@ export class DataService {
     return r.ok ? ok(getItem(this.db, item.id) ?? item) : this.fail(r.error);
   }
 
+  /** An item made for the person by something that is not an extension (their Google Calendar). */
+  itemsCreateFrom(p: { draft: Record<string, unknown>; source: Item['source'] }): IpcResult<Item> {
+    const item = this.newItem(p.draft, p.source);
+    const r = this.apply([new OpBuilder(this.ctx()).createItem(item)]);
+    return r.ok ? ok(getItem(this.db, item.id) ?? item) : this.fail(r.error);
+  }
+
   itemsUpdate(p: {
     id: string;
     changes: Record<string, unknown>;

@@ -286,6 +286,11 @@ export const contract = {
       result: z.unknown(),
       errors: [],
     }),
+    gcal: method({
+      params: z.object({ op: z.string().max(40), args: z.unknown() }),
+      result: z.unknown(),
+      errors: [],
+    }),
     admin: method({
       params: z.object({ op: z.string().max(40), args: z.unknown() }),
       result: z.unknown(),
