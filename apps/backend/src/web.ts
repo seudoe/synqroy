@@ -24,6 +24,8 @@ const POLICY = [
   "script-src 'self' 'wasm-unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
+  // Google Calendar sync talks to Google from the page, with the person's own token.
+  "connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com",
   "object-src 'none'",
   "base-uri 'none'",
   "form-action 'self'",
@@ -90,7 +92,7 @@ function policyFor(name: string, body: Uint8Array): string {
 }
 
 /** The web app's pages: its sign-in return, and a person's own calendar. */
-const APP_PAGE = /^\/(callback|user\/[^/]+\/calendar)$/;
+const APP_PAGE = /^\/(callback|gcal\/return|user\/[^/]+\/calendar)$/;
 
 export function serveWeb(app: Hono<Env>, dir: string): void {
   const root = resolve(dir);

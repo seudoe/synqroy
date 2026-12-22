@@ -251,6 +251,19 @@ describe('signing in', () => {
     expect(google.calls.some((c) => c.startsWith('POST /calendar'))).toBe(false);
   });
 
+  it('finishes a sign-in that came back on a fresh page load, as a browser does', async () => {
+    const back = { ticket: 'x', error: null, state: 'mine' };
+    expect((await ctl.completeReturn(back, 'mine')).connected).toBe(true);
+    expect(token).toBe('refresh-1');
+    await ctl.disconnect();
+    // Another tab's answer, or a refusal, is said in words and nothing is saved.
+    expect((await ctl.completeReturn(back, 'someone-else')).lastError).toMatch(/not one Synqroy/);
+    expect(
+      (await ctl.completeReturn({ ...back, ticket: null, error: 'denied' }, 'mine')).lastError,
+    ).toMatch(/permission/);
+    expect(token).toBeUndefined();
+  });
+
   it('says what went wrong when Google is not allowed, or the state does not match', async () => {
     redirect = { ticket: null, error: 'denied' };
     expect((await ctl.connect()).lastError).toMatch(/permission/);

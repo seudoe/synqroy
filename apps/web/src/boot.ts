@@ -3,6 +3,8 @@ import { AccountController } from '@synqroy/app/control/account';
 import { handleAccountIpc } from '@synqroy/app/control/accountIpc';
 import { startAlerts, type AlertsController } from '@synqroy/app/control/alerts';
 import { AssistantController } from '@synqroy/app/control/assistant';
+import { GcalController } from '@synqroy/app/control/gcal';
+import { handleGcalIpc } from '@synqroy/app/control/gcalIpc';
 import { handleAssistantIpc } from '@synqroy/app/control/assistantIpc';
 import viewBootstrap from '@synqroy/app/view-bootstrap?raw';
 import { createBridge, type WebBridge } from './bridge.js';
@@ -19,6 +21,7 @@ import { secretCipher, storedKey } from './platform/cipher.js';
 import { loadFiles } from './platform/files.js';
 import { screen } from './screens.js';
 import { openLink, pickPackageFile, saveFile, shell } from './shell.js';
+import { gcalTokenStore, redirectGcal, returnedGcal } from './gcal.js';
 import { redirectSignIn, returnPath, returned } from './signIn.js';
 import { sessionStore, textStore } from './stores.js';
 
@@ -94,11 +97,13 @@ export async function boot(root: HTMLElement, worker: WorkerLike): Promise<void>
     account?: AccountController;
     alerts?: AlertsController;
     extensions?: WebRuntime;
+    gcal?: GcalController;
   } = {};
   const data = dataClient(worker, (batch) => {
     late.web?.changed(batch);
     late.alerts?.onChange(batch);
     late.extensions?.onChange(batch);
+    late.gcal?.onChange();
     late.account?.poke();
   });
   await data.start(zone());
@@ -134,6 +139,23 @@ export async function boot(root: HTMLElement, worker: WorkerLike): Promise<void>
       if (Notification.permission === 'granted') new Notification(title, { body });
     },
   });
+
+  const gcal = new GcalController({
+    data: (op, args) => data.call('xhost.gcal', { op, args }),
+    server: () => controller.state().server,
+    ...redirectGcal(
+      sessionStorage,
+      () => location.pathname + location.search,
+      (url) => {
+        location.assign(url);
+      },
+    ),
+    token: gcalTokenStore(localStorage, secretCipher(storedKey())),
+    emit: (state) => {
+      late.web?.emit({ type: 'gcal', payload: state });
+    },
+  });
+  late.gcal = gcal;
 
   const openItem = (id: string): void => {
     window.focus();
@@ -197,6 +219,7 @@ export async function boot(root: HTMLElement, worker: WorkerLike): Promise<void>
       shell,
       window: () => Promise.resolve({ ok: true, value: {} }),
       extensions: extensionsDomain(extensions),
+      gcal: (channel, params) => handleGcalIpc(gcal, channel, params),
     },
   });
   late.web = bridge;
@@ -207,6 +230,11 @@ export async function boot(root: HTMLElement, worker: WorkerLike): Promise<void>
   if (location.pathname === '/callback') {
     history.replaceState(null, '', returnPath(sessionStorage.getItem(RETURN_TO)));
     sessionStorage.removeItem(RETURN_TO);
+  }
+  // Google Calendar's sign-in comes back to its own address, like the account's does.
+  const gcalBack = returnedGcal(sessionStorage, new URL(location.href));
+  if (location.pathname === '/gcal/return') {
+    history.replaceState(null, '', returnPath(gcalBack?.back ?? null));
   }
   let problem: string | undefined;
   if (answer !== undefined) {
@@ -274,6 +302,24 @@ export async function boot(root: HTMLElement, worker: WorkerLike): Promise<void>
   });
   late.alerts = alerts;
   late.extensions = extensions;
+  // Google Calendar: pick up a saved link, finish a sign-in that just came back, and check more
+  // often while the tab is on screen.
+  const watch = (): void => {
+    gcal.setWatching(document.visibilityState === 'visible');
+  };
+  addEventListener('visibilitychange', watch);
+  watch();
+  void gcal
+    .start()
+    .then(async () => {
+      if (gcalBack === undefined) return;
+      bridge.emit({ type: 'navigate', payload: 'synqroy://view/gcal' });
+      await gcal.completeReturn(
+        { ticket: gcalBack.ticket, error: gcalBack.error, state: gcalBack.state },
+        gcalBack.expected,
+      );
+    })
+    .catch(() => undefined);
   // The calendar works even if extensions cannot start. What the account has installed on other
   // devices is fetched first, one at a time, so that it starts with the rest.
   extensions

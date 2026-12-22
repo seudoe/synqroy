@@ -1793,3 +1793,34 @@ EXDATE/RDATE; interval recurrences other than whole days and weeks go as a singl
   `<server>/v1/gcal/callback`, the scopes `calendar.events` and `calendar.calendarlist.readonly`, test users while the
   app is unverified) and the server running these commits.
 - The tab has not been looked at in the running app yet.
+
+## Web: installed extensions follow the account, and Google Calendar sync runs in the browser
+
+**Idea.** The web app showed none of a person's extensions (installs live in the browser's own storage, not the
+account) and had no Google Calendar sync (the controller was desktop-only).
+
+**Built**
+
+- **Installed extensions per account.** `ExtensionRuntime.reportInstalls` tells the server what is installed and how it
+  was approved (capabilities, sites, own-items), after install, enable/disable, approval changes and on sign-in;
+  uninstall removes it. `restoreFromAccount` runs at web start: for each record not installed here it takes the
+  package from the marketplace (checksum and signature as always) and installs it with the approval already given;
+  anything that now asks for more, or is not published, is left for the person. Then `extensions.start()` runs them.
+- **Google Calendar in the browser.** The controller's sign-in is split so a page return can finish it
+  (`completeReturn`); the browser leaves for the server's `/v1/gcal/start?port=0` and comes back to
+  `/gcal/return` (a web mode in `gcalLink.ts`, never anywhere but this server). The refresh token is kept sealed in
+  the browser (`apps/web/src/gcal.ts`). The web bridge has the `gcal` domain; checks run every 20 s while the tab is
+  visible, every 2 minutes otherwise. The page policy now allows `www.googleapis.com` and `oauth2.googleapis.com`.
+
+**Errors and fixes**
+
+- `setInterval(...).unref()` threw in a browser; it is now optional.
+- The account page's old write of installations would have replaced the fuller record; it now only adds what the
+  server does not have yet.
+
+**Left**
+
+- Try both in a real browser (Google Cloud must list the `/v1/gcal/callback` redirect already used by the desktop).
+  Sync only runs while the tab is open.
+- Extensions that were never published to the marketplace cannot be restored: the server holds no package for them.
+- Desktop sign-in not remembered on download/install: not reproduced here (the session file refreshes normally).

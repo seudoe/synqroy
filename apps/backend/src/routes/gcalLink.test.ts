@@ -96,6 +96,16 @@ describe('linking Google Calendar', () => {
     expect((await claim()).status).toBe(400);
   });
 
+  it('returns the web app to its own page on this server, never anywhere else', async () => {
+    const t = build();
+    const state = await started(t, 0);
+    const r = await t.app.request(`/v1/gcal/callback?code=abc&state=${encodeURIComponent(state)}`);
+    const home = new URL(r.headers.get('location') ?? '');
+    expect(home.origin + home.pathname).toBe('https://s.test/gcal/return');
+    expect(home.searchParams.get('state')).toBe(STATE);
+    expect(home.searchParams.get('ticket')?.length).toBeGreaterThan(20);
+  });
+
   it('does not accept a changed or old state', async () => {
     const t = build();
     const state = await started(t);

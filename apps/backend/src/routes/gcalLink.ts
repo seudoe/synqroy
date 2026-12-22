@@ -105,7 +105,11 @@ export function gcalRoutes(deps: DepsUsed, fetcher: typeof fetch = fetch): Hono<
     limit(`gcal-start:${c.req.header('x-forwarded-for') ?? 'local'}`, 30, 60_000);
     const q = z
       .object({
-        port: z.coerce.number().int().min(1024).max(65535),
+        // 0 is the web app, which the browser comes back to on this same server.
+        port: z.coerce
+          .number()
+          .int()
+          .refine((n) => n === 0 || (n >= 1024 && n <= 65535)),
         state: z.string().regex(/^[A-Za-z0-9_-]{8,200}$/),
       })
       .safeParse(c.req.query());
@@ -127,7 +131,10 @@ export function gcalRoutes(deps: DepsUsed, fetcher: typeof fetch = fetch): Hono<
     if (back === undefined) {
       return c.html(page('This link has expired', 'Go back to Synqroy and connect again.'), 400);
     }
-    const home = new URL(`http://127.0.0.1:${String(back.port)}/callback`);
+    const home =
+      back.port === 0
+        ? new URL('/gcal/return', config.publicUrl)
+        : new URL(`http://127.0.0.1:${String(back.port)}/callback`);
     home.searchParams.set('state', back.state);
     const code = c.req.query('code');
     if (c.req.query('error') !== undefined || code === undefined) {

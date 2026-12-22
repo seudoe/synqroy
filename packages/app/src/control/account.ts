@@ -472,9 +472,13 @@ export class AccountController {
   ): Promise<OtherExtension[]> {
     const client = this.api();
     if (client === undefined) return [];
-    // What is installed here is reported by the extension runtime, with how it was approved.
     const here = new Set(local.map((e) => e.id));
     const { installations } = await client.installations();
+    // The extension runtime reports how each one was approved; only what it has not reported yet
+    // is added here, so that a thinner record never replaces a fuller one.
+    const known = new Set(installations.map((i) => i.id));
+    for (const { id, ...rest } of local)
+      if (!known.has(id)) await client.saveInstallation(id, rest);
     return installations
       .filter((i) => !here.has(i.id))
       .map((i) => ({ id: i.id, name: i.data.name, version: i.data.version }));

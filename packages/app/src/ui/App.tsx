@@ -237,6 +237,7 @@ export function App(): ReactNode {
         if (e.type === 'new-item') requestNewItem();
         if (e.type === 'notification') useUi.getState().set({ centreOpen: true });
         if (e.type === 'navigate' && e.payload === 'synqroy://settings/account') openSettings();
+        if (e.type === 'navigate' && e.payload === 'synqroy://view/gcal') revealView('gcal');
         if (e.type === 'update-ready' && typeof e.payload === 'string')
           notify({ title: e.payload });
         if (e.type === 'open-item' && typeof e.payload === 'string') {

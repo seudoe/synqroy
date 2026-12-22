@@ -152,7 +152,7 @@ export class GcalController {
     this.poll = undefined;
     if (!this.connected || this.deps.timers === false) return;
     this.poll = setInterval(() => void this.run('full', true), this.watching ? WATCH_MS : POLL_MS);
-    this.poll.unref();
+    (this.poll as { unref?: () => void }).unref?.();
   }
 
   /** The window came on screen or went away: change how often Google is checked. */
@@ -185,7 +185,7 @@ export class GcalController {
     if (this.deps.timers === false) go();
     else {
       this.delay = setTimeout(go, PUSH_DELAY_MS);
-      this.delay.unref();
+      (this.delay as { unref?: () => void }).unref?.();
     }
   }
 
@@ -209,45 +209,7 @@ export class GcalController {
       await this.deps.open(
         `${this.deps.server()}/v1/gcal/start?port=${String(box.port)}&state=${encodeURIComponent(state)}`,
       );
-      const back = await box.result;
-      if (back.error !== null) {
-        throw new GcalError(
-          back.error === 'denied'
-            ? 'Google was not given permission. Connect again and allow access to your calendar.'
-            : back.error === 'scope'
-              ? 'The calendar permission was not ticked on Google’s screen. Connect again and tick it.'
-              : 'Google sign-in did not work. Try again in a moment.',
-        );
-      }
-      if (back.state !== state || back.ticket === null) {
-        throw new GcalError('That sign-in was not one Synqroy asked for. Try again.');
-      }
-      const res = await this.request(`${this.deps.server()}/v1/gcal/claim`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ ticket: back.ticket }),
-      });
-      if (!res.ok) throw new GcalError('Google sign-in took too long. Try again.');
-      const got = (await res.json()) as {
-        refreshToken: string;
-        accessToken: string;
-        expiresIn: number;
-      };
-      await this.deps.token.save(got.refreshToken);
-      this.access = { token: got.accessToken, until: this.now() + got.expiresIn * 1000 };
-      this.connected = true;
-      await this.call('reset');
-      await this.loadCalendars();
-      const main = this.calendars.find((c) => c.primary) ?? this.calendars[0];
-      await this.setConfig({
-        calendarId: main?.id ?? 'primary',
-        calendarZone: main?.zone ?? 'UTC',
-        account: main?.id ?? '',
-        enabled: false,
-        lastError: '',
-        lastSync: '',
-      });
-      if (this.poll === undefined) this.schedule();
+      await this.link(await box.result, state);
     } catch (e) {
       // Closing the box on purpose (cancel) is not an error.
       if (!(e instanceof Error && e.message === 'closed')) {
@@ -256,6 +218,69 @@ export class GcalController {
     } finally {
       box.close();
       this.box = undefined;
+    }
+    const out = await this.state();
+    this.deps.emit(out);
+    return out;
+  }
+
+  /** What Google's sign-in brought back, turned into a link. Throws what the person should read. */
+  private async link(
+    back: { ticket: string | null; error: string | null; state: string | null },
+    state: string,
+  ): Promise<void> {
+    if (back.error !== null) {
+      throw new GcalError(
+        back.error === 'denied'
+          ? 'Google was not given permission. Connect again and allow access to your calendar.'
+          : back.error === 'scope'
+            ? 'The calendar permission was not ticked on Google’s screen. Connect again and tick it.'
+            : 'Google sign-in did not work. Try again in a moment.',
+      );
+    }
+    if (back.state !== state || back.ticket === null) {
+      throw new GcalError('That sign-in was not one Synqroy asked for. Try again.');
+    }
+    const res = await this.request(`${this.deps.server()}/v1/gcal/claim`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ticket: back.ticket }),
+    });
+    if (!res.ok) throw new GcalError('Google sign-in took too long. Try again.');
+    const got = (await res.json()) as {
+      refreshToken: string;
+      accessToken: string;
+      expiresIn: number;
+    };
+    await this.deps.token.save(got.refreshToken);
+    this.access = { token: got.accessToken, until: this.now() + got.expiresIn * 1000 };
+    this.connected = true;
+    await this.call('reset');
+    await this.loadCalendars();
+    const main = this.calendars.find((c) => c.primary) ?? this.calendars[0];
+    await this.setConfig({
+      calendarId: main?.id ?? 'primary',
+      calendarZone: main?.zone ?? 'UTC',
+      account: main?.id ?? '',
+      enabled: false,
+      lastError: '',
+      lastSync: '',
+    });
+    if (this.poll === undefined) this.schedule();
+  }
+
+  /**
+   * A browser leaves the page for Google's sign-in, so the answer arrives on a fresh page load: this
+   * finishes what `connect` started.
+   */
+  async completeReturn(
+    back: { ticket: string | null; error: string | null; state: string | null },
+    state: string,
+  ): Promise<GcalState> {
+    try {
+      await this.link(back, state);
+    } catch (e) {
+      await this.setConfig({ lastError: this.explain(e) });
     }
     const out = await this.state();
     this.deps.emit(out);
