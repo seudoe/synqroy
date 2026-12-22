@@ -16,6 +16,7 @@ import { useExtensionUi } from './extensionUi.js';
 import { t } from './i18n.js';
 import { SearchView } from './SearchView.js';
 import { extViewId } from './views.js';
+import { GcalPane } from './GcalPane.js';
 import { ViewBox } from './viewBox.js';
 import type { Viewer } from './viewer.js';
 
@@ -48,6 +49,12 @@ export function ViewContent({
       return <ExtensionsSidebar />;
     case 'details':
       return <Details viewer={viewer} />;
+    case 'gcal':
+      return (
+        <ViewBox title={t('gcal.title')}>
+          <GcalPane />
+        </ViewBox>
+      );
     case 'assistant':
       return (
         <ViewBox title={t('ai.tabAssistant')}>

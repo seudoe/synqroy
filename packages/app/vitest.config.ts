@@ -13,7 +13,7 @@ export default defineConfig(
       // Needs a microphone; the preview timing in recorder.ts is tested.
       'src/ui/assistantVoice.ts',
       'src/ui/{installFlow,layoutActions,layoutSync,pageTitle,viewIcons,views}.ts',
-      'src/control/{account,accountIpc,alerts,files}.ts',
+      'src/control/{account,accountIpc,alerts,files,gcalIpc}.ts',
       'src/data/{syncData,extAdmin}.ts',
       'src/data/{rpc,handlers}.ts',
       // Tested in apps/desktop (installer, manager, supervisor) and in real runs of both apps.

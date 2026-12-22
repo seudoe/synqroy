@@ -76,6 +76,13 @@ const builtins = (): readonly Builtin[] => [
     title: t('ai.tabAssistant'),
     icon: 'sparkles',
   },
+  {
+    id: 'gcal',
+    place: 'sidebar',
+    container: 'gcal',
+    title: t('gcal.title'),
+    icon: 'refresh',
+  },
   ...(devHostProfile === null
     ? []
     : [

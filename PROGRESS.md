@@ -1756,3 +1756,40 @@ Ways to improve it, cheapest first:
 - Per-kind folders under Unstop (Hackathons, Internships…) would need a platform change for nested folders.
 - Calendar of a second screen: speech is lost if you select on one screen and then select and send on another.
 - No setting yet to turn off listening during capture altogether (only mute each time).
+
+## Google Calendar sync, built in (2026-12-22)
+
+**Idea.** Two-way sync between Synqroy and a Google calendar, as part of the app (not an extension): Google sign-in
+and a refresh token do not fit the extension API, extension jobs run at most every 15 minutes, and the
+match records are simplest next to the items.
+
+**Built**
+
+- **Server** (`apps/backend/src/routes/gcalLink.ts`): `/v1/gcal/start`, `/callback`, `/claim`, `/refresh`. It holds the
+  Google client secret; the desktop gets only a refresh token, once, through a one-time ticket (2 min).
+  Needs `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (already used for mail).
+- **Mapping** (`control/gcalMap.ts`): item ⇄ Google event. Moments are sent as 15-minute events marked
+  `synqroyShape=moment`; whole days as dates; repeating rules as RRULE.
+- **Data** (`data/gcalData.ts`, migration 4: `gcal_links`, `gcal_meta`): every item is compared with the revision it had
+  when it was last matched, so nothing depends on a change cursor; plans a batch of 100 at a time; applies what
+  arrives (create in a "Google Calendar" folder, update, delete). Later edit wins; locked extension events are
+  push-only; an item moved out of the chosen folders is taken out of Google.
+- **Engine** (`control/gcal.ts`): sign-in through a loopback listener, access-token refresh, 401/410/429/5xx
+  handling, one run at a time. Runs on app start, every 2 minutes, 3 s after a local change, and on "Sync now".
+- **Tab** (`ui/GcalPane.tsx`, a built-in left-bar view "Google Calendar"): connect/disconnect, on/off switch (off after
+  connecting), calendar choice, everything or only ticked folders, last sync and counts, errors in words.
+
+**Errors and fixes**
+
+- A run requested during another run returned before the follow-up finished; `run()` now waits for the follow-up.
+- Test double: a "fail the next POST" hit the sign-in claim, not the event; the fake now refuses one title.
+
+**Not shared with Google:** tags, colours, alerts, links, guests; a single day changed in a repeating event;
+EXDATE/RDATE; interval recurrences other than whole days and weeks go as a single event.
+
+**Left**
+
+- Try it for real: it needs the Google Cloud setup (Calendar API on, the redirect URI
+  `<server>/v1/gcal/callback`, the scopes `calendar.events` and `calendar.calendarlist.readonly`, test users while the
+  app is unverified) and the server running these commits.
+- The tab has not been looked at in the running app yet.
