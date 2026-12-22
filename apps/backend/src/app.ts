@@ -36,6 +36,7 @@ import { adminRoutes } from './routes/admin.js';
 import { devRoutes } from './routes/dev.js';
 import { userRoutes } from './routes/user.js';
 import { signInRoutes } from './routes/signin.js';
+import { gcalRoutes } from './routes/gcalLink.js';
 import { catalogueRoutes } from './routes/catalogue.js';
 import { githubReleases } from './site/githubReleases.js';
 import { siteRoutes } from './site/routes.js';
@@ -55,6 +56,8 @@ export interface Options {
   readonly reach?: Reach;
   /** The built web app, when there is one. */
   readonly webDir?: string;
+  /** How Google is reached for linking a calendar (tests). */
+  readonly google?: typeof fetch;
   /** Storage that is already open (tests); otherwise it is opened from the settings. */
   readonly storage?: Storage;
 }
@@ -163,6 +166,7 @@ export async function createServer(config: Config, options: Options = {}) {
   app.route('/dev', devRoutes(deps));
   app.route('/user', userRoutes(deps));
   app.route('/v1', signInRoutes(deps));
+  app.route('/v1', gcalRoutes(deps, options.google));
   app.route('/extensions', catalogueRoutes(deps));
   // Takes a publishing token, so it comes before the device sign-in check.
   app.route('/v1/market', publishRoutes(deps));
