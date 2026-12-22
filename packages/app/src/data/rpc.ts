@@ -30,12 +30,11 @@ export function handleCall(
   } catch (e) {
     log(`handler ${channel} failed`, e);
     // Which call failed and why, so that a report can say more than "something went wrong".
+    const cause = (e instanceof Error ? e.message : String(e)).slice(0, 160);
     return err({
       code: 'INTERNAL',
-      message: `Something went wrong (${channel}). Your data was not changed.`,
-      details: [
-        { path: channel, message: (e instanceof Error ? e.message : String(e)).slice(0, 200) },
-      ],
+      message: `Something went wrong (${channel}: ${cause}). Your data was not changed.`,
+      details: [{ path: channel, message: cause }],
     });
   }
 }
