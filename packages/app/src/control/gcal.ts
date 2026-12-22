@@ -10,7 +10,9 @@ import type { GcalCalendar, GcalNotice, GcalSettings, GcalState } from '../ipc/g
 
 const API = 'https://www.googleapis.com/calendar/v3';
 const REVOKE = 'https://oauth2.googleapis.com/revoke';
+/** How often Google is checked: often while the window is on screen, rarely otherwise. */
 const POLL_MS = 2 * 60_000;
+const WATCH_MS = 20_000;
 const PUSH_DELAY_MS = 3000;
 const BACK_DAYS = 90;
 const MAX_ROUNDS = 50;
@@ -68,6 +70,9 @@ export class GcalController {
   private quietFailure = '';
   private delay: ReturnType<typeof setTimeout> | undefined;
   private poll: ReturnType<typeof setInterval> | undefined;
+  /** The window is on screen, so Google is checked more often. */
+  private watching = false;
+  private lastFull = 0;
 
   constructor(private readonly deps: GcalDeps) {}
 
@@ -136,12 +141,31 @@ export class GcalController {
       () => this.push(),
       () => undefined,
     );
-    if (this.deps.timers !== false) {
-      this.poll = setInterval(() => void this.run('full', true), POLL_MS);
-      this.poll.unref();
-    }
+    this.schedule();
     const cfg = await this.config();
     if (cfg.enabled) void this.run('full');
+  }
+
+  /** Check again every so often; sooner while the window is on screen. */
+  private schedule(): void {
+    if (this.poll !== undefined) clearInterval(this.poll);
+    this.poll = undefined;
+    if (!this.connected || this.deps.timers === false) return;
+    this.poll = setInterval(() => void this.run('full', true), this.watching ? WATCH_MS : POLL_MS);
+    this.poll.unref();
+  }
+
+  /** The window came on screen or went away: change how often Google is checked. */
+  setWatching(watching: boolean): void {
+    if (this.watching === watching) return;
+    this.watching = watching;
+    this.schedule();
+    // Coming back to the window: catch up now if the last check is not fresh.
+    if (watching && this.connected && this.now() - this.lastFull >= WATCH_MS) {
+      void this.config().then((cfg) => {
+        if (cfg.enabled) void this.run('full', true);
+      });
+    }
   }
 
   stop(): void {
@@ -223,10 +247,7 @@ export class GcalController {
         lastError: '',
         lastSync: '',
       });
-      if (this.poll === undefined && this.deps.timers !== false) {
-        this.poll = setInterval(() => void this.run('full', true), POLL_MS);
-        this.poll.unref();
-      }
+      if (this.poll === undefined) this.schedule();
     } catch (e) {
       // Closing the box on purpose (cancel) is not an error.
       if (!(e instanceof Error && e.message === 'closed')) {
@@ -331,7 +352,10 @@ export class GcalController {
     this.busy = true;
     await this.push();
     try {
-      if (mode === 'full') await this.pull(cfg);
+      if (mode === 'full') {
+        await this.pull(cfg);
+        this.lastFull = this.now();
+      }
       const failed = await this.send(cfg);
       const problem =
         failed === 0

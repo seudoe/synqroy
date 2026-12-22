@@ -225,6 +225,15 @@ function createWindow(): BrowserWindow {
   win.on('show', () => {
     if (destroyTimer !== undefined) clearTimeout(destroyTimer);
   });
+  // Google Calendar is checked more often while the window can be seen.
+  const seen = (): void => {
+    gcal?.setWatching(!win.isDestroyed() && win.isVisible() && !win.isMinimized());
+  };
+  win.on('show', seen);
+  win.on('hide', seen);
+  win.on('minimize', seen);
+  win.on('restore', seen);
+  win.on('closed', () => gcal?.setWatching(false));
   win.webContents.on('render-process-gone', (_e, details) => {
     if (details.reason !== 'clean-exit' && !quitting) {
       win.destroy();

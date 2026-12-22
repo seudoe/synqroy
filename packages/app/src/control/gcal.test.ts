@@ -2,7 +2,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSequentialIdGenerator, type Instant } from '@synqroy/core';
 import { gcalOp } from '../data/gcalData.js';
 import { DataService } from '../data/service.js';
@@ -468,6 +468,63 @@ describe('syncing', () => {
     deps.deps.fetch = () => Promise.reject(new TypeError('network'));
     await ctl.run('full', true);
     expect((await ctl.state()).notice?.id).toBe(first! + 3);
+  });
+
+  it('checks Google every 20 seconds while the window is on screen, every 2 minutes otherwise', async () => {
+    make('Mine');
+    await connectAndEnable();
+    vi.useFakeTimers();
+    let clock = Date.parse('2026-12-22T12:00:00Z');
+    const timed = new GcalController({
+      data: (op, args) => Promise.resolve(gcalOp(svc, op, args)),
+      server: () => SERVER,
+      open: () => Promise.resolve(),
+      listen: () => Promise.reject(new Error('unused')),
+      token: {
+        load: () => Promise.resolve(token),
+        save: () => Promise.resolve(),
+        clear: () => Promise.resolve(),
+      },
+      emit: () => undefined,
+      fetch: google.fetch,
+      now: () => clock,
+      sleep: () => Promise.resolve(),
+    });
+    // Counted by the calls that ask Google what changed.
+    const checks = (): number =>
+      google.calls.filter((c) => /^GET \/calendar\/v3\/calendars\/[^/]+\/events$/.test(c)).length;
+    const wait = async (ms: number): Promise<void> => {
+      clock += ms;
+      await vi.advanceTimersByTimeAsync(ms);
+    };
+    try {
+      await timed.start();
+      await wait(1000);
+      const start = checks();
+      await wait(100_000);
+      expect(checks()).toBe(start);
+      await wait(20_000);
+      expect(checks()).toBe(start + 1);
+      // The window comes on screen after a while: the last check is old, so one happens at once.
+      await wait(25_000);
+      expect(checks()).toBe(start + 1);
+      timed.setWatching(true);
+      await wait(1000);
+      expect(checks()).toBe(start + 2);
+      await wait(20_000);
+      expect(checks()).toBe(start + 3);
+      await wait(20_000);
+      expect(checks()).toBe(start + 4);
+      // Out of sight again: back to every 2 minutes.
+      timed.setWatching(false);
+      await wait(100_000);
+      expect(checks()).toBe(start + 4);
+      await wait(30_000);
+      expect(checks()).toBe(start + 5);
+    } finally {
+      timed.stop();
+      vi.useRealTimers();
+    }
   });
 
   it('picks the saved sign-in up when the app starts', async () => {
