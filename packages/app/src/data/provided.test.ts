@@ -570,3 +570,14 @@ describe('the calendar and ticked folders', () => {
     expect(titles(true, [])).toEqual([]);
   });
 });
+
+describe('the extension folder name', () => {
+  it('avoids a folder whose name differs only by case', () => {
+    const made = svc.directoriesCreate({ parentId: null, name: 'unstop' });
+    expect(made.ok).toBe(true);
+    const id = svc.ext.provisionMount('acme.other', 'Unstop', []);
+    const listed = svc.directoriesList({ includeDeleted: false });
+    const name = listed.ok ? listed.value.find((d) => d.id === id)?.name : undefined;
+    expect(name).toBe('Unstop 2');
+  });
+});

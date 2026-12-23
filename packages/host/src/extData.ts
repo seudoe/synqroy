@@ -380,9 +380,12 @@ export class ExtData {
     const ops: Operation[] = [];
     if (dirId === null) {
       const tree = treeOf(listDirectories(this.db, true));
-      const taken = new Set(dirs.filter((d) => d.parentId === null).map((d) => d.name));
+      // Folder names are unique per level without regard to case, so compare the same way.
+      const taken = new Set(
+        dirs.filter((d) => d.parentId === null).map((d) => d.name.toLowerCase()),
+      );
       let name = displayName.trim().slice(0, 80);
-      for (let n = 2; taken.has(name); n++)
+      for (let n = 2; taken.has(name.toLowerCase()); n++)
         name = `${displayName.trim().slice(0, 74)} ${String(n)}`;
       const now = this.deps.now();
       const dir = {
