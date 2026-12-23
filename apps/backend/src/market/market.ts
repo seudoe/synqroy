@@ -158,7 +158,8 @@ export async function marketStore(db: Db, blobs: Blobs, now: () => number) {
       byId.set(v.id, [...(byId.get(v.id) ?? []), v]);
     }
     const installs = new Map(
-      (await db.all('SELECT ext_id, COUNT(*) AS n FROM market_installs GROUP BY ext_id')).map(
+      // The accounts that have it installed now: each one's saved installs, so an uninstall counts.
+      (await db.all('SELECT id AS ext_id, COUNT(*) AS n FROM installations GROUP BY id')).map(
         (r) => [String(r.ext_id), Number(r.n)] as const,
       ),
     );
@@ -400,9 +401,7 @@ export async function marketStore(db: Db, blobs: Blobs, now: () => number) {
         mine: r.user_id === viewer,
         key: hashToken(`review:${String(r.user_id)}`),
       }));
-      const installs = await db.get('SELECT COUNT(*) AS n FROM market_installs WHERE ext_id = ?', [
-        id,
-      ]);
+      const installs = await db.get('SELECT COUNT(*) AS n FROM installations WHERE id = ?', [id]);
       const stars = await db.get(
         'SELECT COUNT(*) AS n, AVG(stars) AS a FROM market_reviews WHERE ext_id = ?',
         [id],

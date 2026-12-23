@@ -126,11 +126,16 @@ describe('marketplace', () => {
     expect(await find('category=Games&sort=installs')).toBe(0);
   });
 
-  it('counts each account once and keeps one review each', async () => {
+  it('counts the accounts that have it installed, and keeps one review each', async () => {
     const path = `/v1/market/extensions/${ID}`;
-    await reader.call('POST', `${path}/installed`);
-    await reader.call('POST', `${path}/installed`);
-    await second.call('POST', `${path}/installed`);
+    const save = { version: '1.0.0', name: 'Contests', enabled: true, capabilities: [] };
+    await reader.call('PUT', `/v1/installations/${ID}`, save);
+    await reader.call('PUT', `/v1/installations/${ID}`, save);
+    await second.call('PUT', `/v1/installations/${ID}`, save);
+    expect((await reader.call<Detail>('GET', path)).body.installs).toBe(2);
+    await second.call('DELETE', `/v1/installations/${ID}`);
+    expect((await reader.call<Detail>('GET', path)).body.installs).toBe(1);
+    await second.call('PUT', `/v1/installations/${ID}`, save);
     await reader.call('PUT', `${path}/review`, { stars: 2, text: 'meh' });
     await reader.call('PUT', `${path}/review`, { stars: 5, text: 'good' });
     expect((await reader.call('PUT', `${path}/review`, { stars: 6, text: '' })).status).toBe(400);
