@@ -581,6 +581,8 @@
   "capture.queuedLine": "{at} · {source}",
   "ext.tabInstalled": "Installed",
   "ext.tabExplore": "Explore",
+  "ext.by": "by {publisher}",
+  "ext.byInstalls": "by {publisher} · {count} installed",
   "store.search": "Search extensions",
   "store.category": "Category",
   "store.all": "All",

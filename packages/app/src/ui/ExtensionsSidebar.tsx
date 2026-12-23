@@ -32,6 +32,20 @@ const entry = {
   boxSizing: 'border-box',
 } as const;
 const faint = { opacity: 0.7, fontSize: 12 } as const;
+const divide = (last: boolean) =>
+  last ? {} : ({ borderBlockEnd: '1px solid var(--divider-subtle)' } as const);
+const OPEN_KEY = 'synqroy.extensions.explore.open';
+
+/** Whether the Explore list was left open; open the first time. */
+function readOpen(): boolean {
+  try {
+    return localStorage.getItem(OPEN_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+/** The publisher's name is the first part of an extension's id. */
+const publisherOf = (id: string): string => id.split('.')[0] ?? id;
 
 /** An extension's logo, or its first letter until it has one. */
 function Logo({ logo, name }: { readonly logo: string | null | undefined; readonly name: string }) {
@@ -56,6 +70,16 @@ function Logo({ logo, name }: { readonly logo: string | null | undefined; readon
 
 export function ExtensionsSidebar(): ReactNode {
   const [q, setQ] = useState('');
+  const [exploreOpen, setExploreOpen] = useState(readOpen);
+  const toggleExplore = (): void => {
+    const next = !exploreOpen;
+    setExploreOpen(next);
+    try {
+      localStorage.setItem(OPEN_KEY, next ? '1' : '0');
+    } catch {
+      // Not saved; it still works for this visit.
+    }
+  };
   const installed = useQuery({
     queryKey: KEY,
     queryFn: () => unwrap(api.extensions.list({})),
@@ -143,8 +167,8 @@ export function ExtensionsSidebar(): ReactNode {
       <h3 style={groupTitle}>{t('ext.tabInstalled')}</h3>
       {mine.length === 0 && <p style={{ ...faint, padding: '0 12px' }}>{t('ext.none')}</p>}
       <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-        {mine.map((e) => (
-          <li key={e.id}>
+        {mine.map((e, i) => (
+          <li key={e.id} style={divide(i === mine.length - 1)}>
             <button
               type="button"
               style={{
@@ -165,38 +189,72 @@ export function ExtensionsSidebar(): ReactNode {
                     version: e.version,
                     status: t(`ext.status.${e.status}`),
                   })}
+                  {!e.dev && ` · ${t('ext.by', { publisher: publisherOf(e.id) })}`}
                 </span>
               </span>
             </button>
           </li>
         ))}
       </ul>
-      <h3 style={groupTitle}>{t('ext.tabExplore')}</h3>
-      {found.error !== null && (
+      <h3
+        style={{
+          ...groupTitle,
+          borderBlockStart: '1px solid var(--divider-subtle)',
+          marginBlockStart: 8,
+        }}
+      >
+        <button
+          type="button"
+          aria-expanded={exploreOpen}
+          onClick={toggleExplore}
+          style={{
+            all: 'unset',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            inlineSize: '100%',
+            textTransform: 'inherit',
+            letterSpacing: 'inherit',
+          }}
+        >
+          <span aria-hidden>{exploreOpen ? '▾' : '▸'}</span>
+          <span style={{ flex: 1 }}>{t('ext.tabExplore')}</span>
+          {found.error === null && found.isSuccess && (
+            <span style={{ ...faint, textTransform: 'none' }}>{String(market.length)}</span>
+          )}
+        </button>
+      </h3>
+      {exploreOpen && found.error !== null && (
         <div style={{ padding: '0 12px' }}>
           <InlineMessage tone="warning">{found.error.message}</InlineMessage>
         </div>
       )}
-      {found.error === null && found.isSuccess && market.length === 0 && (
+      {exploreOpen && found.error === null && found.isSuccess && market.length === 0 && (
         <p style={{ ...faint, padding: '0 12px' }}>{t('store.none')}</p>
       )}
-      <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-        {found.error === null &&
-          market.map((x) => (
-            <li key={x.id}>
-              <button
-                type="button"
-                style={entry}
-                onClick={() => {
-                  openPage(`extension:${x.id}`);
-                }}
-              >
-                <strong>{x.name}</strong>
-                <span style={faint}>{x.description}</span>
-              </button>
-            </li>
-          ))}
-      </ul>
+      {exploreOpen && (
+        <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+          {found.error === null &&
+            market.map((x, i) => (
+              <li key={x.id} style={divide(i === market.length - 1)}>
+                <button
+                  type="button"
+                  style={entry}
+                  onClick={() => {
+                    openPage(`extension:${x.id}`);
+                  }}
+                >
+                  <strong>{x.name}</strong>
+                  <span style={faint}>{x.description}</span>
+                  <span style={faint}>
+                    {t('ext.byInstalls', { publisher: x.publisher, count: x.installs })}
+                  </span>
+                </button>
+              </li>
+            ))}
+        </ul>
+      )}
     </ViewBox>
   );
 }
