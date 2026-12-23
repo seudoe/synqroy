@@ -1871,3 +1871,23 @@ what kind of mail is read. Nothing from the email is kept: only the event found 
 - Public use needs Google's verification: a domain of your own, a privacy policy, a demo video and, for `gmail.readonly`
   (a restricted scope), a yearly paid security assessment.
 - The tab has not been looked at in the running app yet. Attachments other than `.ics` are not read.
+
+## Google Calendar: no doubled events after a reinstall (2026-12-24)
+
+**Idea.** A reinstall left the app with no memory of which Google event was which item (the matches are kept on the
+device), so the first sync read every event as new and imported it again, and sent local items up again.
+
+**Built.**
+
+- Reading Google now looks for what is already here before creating anything: the item the event came from, the item
+  named in the event's `synqroyId`, or the same title on the same day. It links them and makes no copy.
+- When an event this app sent is read before its item has come back through the account, the copy is remembered and
+  swapped for the real item as soon as it arrives, so neither side ends up with two.
+- The Google Calendar tab shows "N events appear twice" with a button that moves the extra copies to the Trash
+  (restorable). It keeps the one matched with Google, never touches extension events, and ignores two things the person
+  made themselves.
+
+**Errors and fixes.** Two lint errors (a needless `Number()`, a `String()` on an unknown value), fixed.
+
+**Left.** Not tried against a real reinstall. Copies that were already sent to Google as duplicates stay there until the
+clean-up removes the local extra, which then removes it from Google on the next check.

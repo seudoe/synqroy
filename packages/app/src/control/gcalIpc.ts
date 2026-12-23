@@ -24,6 +24,10 @@ export async function handleGcalIpc(
         return value(await gcal.configure((raw as { patch: GcalSettings }).patch));
       case 'gcal.syncNow':
         return value(await gcal.syncNow());
+      case 'gcal.duplicates':
+        return value(await gcal.duplicates());
+      case 'gcal.removeDuplicates':
+        return value(await gcal.removeDuplicates());
       default:
         return { ok: false, error: { code: 'NOT_FOUND', message: `Unknown request ${channel}.` } };
     }

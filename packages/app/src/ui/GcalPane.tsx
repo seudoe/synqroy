@@ -1,5 +1,5 @@
 /** The Google Calendar tab: sign in, switch syncing on, and choose what is shared. */
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Button, Checkbox, InlineMessage, Select, Switch } from '@synqroy/ui-kit';
 import type { GcalSettings, GcalState } from '../ipc/gcal.js';
 import { attempt } from './actions.js';
@@ -79,6 +79,37 @@ function Folders({
         </div>
       ))}
     </div>
+  );
+}
+
+function Duplicates({ lastSync }: { readonly lastSync: string }): ReactNode {
+  const [count, setCount] = useState(0);
+  const load = useCallback(() => {
+    void attempt(async () => {
+      setCount((await unwrap(api.gcal.duplicates({}))).count);
+    });
+  }, []);
+  // Looked at again after each check, which is when copies appear.
+  useEffect(load, [load, lastSync]);
+  if (count === 0) return null;
+  return (
+    <InlineMessage tone="warning">
+      <div style={{ display: 'grid', gap: 6 }}>
+        <span>{t('gcal.duplicates', { count })}</span>
+        <div>
+          <Button
+            onPress={() => {
+              void attempt(async () => {
+                await unwrap(api.gcal.removeDuplicates({}));
+                load();
+              });
+            }}
+          >
+            {t('gcal.removeDuplicates', { count })}
+          </Button>
+        </div>
+      </div>
+    </InlineMessage>
   );
 }
 
@@ -207,6 +238,7 @@ export function GcalPane(): ReactNode {
         </>
       )}
       {state.lastError !== '' && <InlineMessage tone="warning">{state.lastError}</InlineMessage>}
+      <Duplicates lastSync={state.lastSync} />
       <p style={quiet}>{t('gcal.limits')}</p>
     </div>
   );

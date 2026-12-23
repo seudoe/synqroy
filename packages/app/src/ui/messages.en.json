@@ -388,6 +388,8 @@
   "gcal.neverSynced": "Not synced yet",
   "gcal.counts": "{linked, plural, one {# event} other {# events}} matched with Google. {waiting, plural, =0 {Nothing is waiting to be sent.} one {# change is waiting to be sent.} other {# changes are waiting to be sent.}}",
   "gcal.limits": "Not shared with Google: tags, colours, alerts, links and guests. Changes to a single day of a repeating event stay in the app where they were made. Events made by extensions go to Google but cannot be changed from there.",
+  "gcal.duplicates": "{count, plural, one {# event appears twice} other {# events appear twice}}. This can happen after a reinstall. The extra copies can go to the Trash, where you can still restore them.",
+  "gcal.removeDuplicates": "{count, plural, one {Move # copy to the Trash} other {Move # copies to the Trash}}",
   "gmail.title": "Gmail",
   "gmail.toastOk": "Gmail checked",
   "gmail.toastFailed": "Gmail check failed",

@@ -371,6 +371,19 @@ export class GcalController {
     this.notice = { id: (this.notice?.id ?? 0) + 1, at: this.now(), ok, text };
   }
 
+  /** How many items are the same thing twice, for the tab to offer a clean-up. */
+  async duplicates(): Promise<{ count: number }> {
+    return (await this.call('duplicates')) as { count: number };
+  }
+
+  /** Moves the extra copies to the Trash, where they can still be restored. */
+  async removeDuplicates(): Promise<{ removed: number }> {
+    const out = (await this.call('removeDuplicates')) as { removed: number };
+    // The Trash removals go to Google on the next check.
+    this.onChange();
+    return out;
+  }
+
   private async cycle(mode: 'full' | 'push', background: boolean): Promise<void> {
     const cfg = await this.config();
     if (!this.connected || !cfg.enabled) return;

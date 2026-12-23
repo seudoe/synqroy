@@ -296,6 +296,111 @@ describe('what comes from Google', () => {
     expect(svc.db.get('SELECT google_id FROM gcal_links')?.google_id).toBe('ev1');
   });
 
+  describe('after a reinstall, when every link is gone', () => {
+    const titles = (): string[] =>
+      svc.db
+        .all('SELECT title FROM items WHERE deleted_at IS NULL ORDER BY title')
+        .map((r) => String(r.title));
+    const reinstall = (): void => {
+      svc.db.run('DELETE FROM gcal_links');
+      svc.db.run("DELETE FROM gcal_meta WHERE key LIKE 'token:%'");
+    };
+
+    it('does not copy an event that came from Google', () => {
+      remote(timed());
+      reinstall();
+      expect(remote(timed())).toMatchObject({ created: 0 });
+      expect(titles()).toEqual(['From Google']);
+      expect(svc.db.get('SELECT google_id FROM gcal_links')?.google_id).toBe('ev1');
+      expect(plan().creates).toEqual([]);
+    });
+
+    it('does not copy an event this app sent', () => {
+      const a = make('Mine');
+      sendAll();
+      reinstall();
+      const out = remote(
+        timed({
+          id: 'g-mine',
+          summary: 'Mine',
+          extendedProperties: { private: { synqroyId: a.id } },
+        }),
+      );
+      expect(out).toMatchObject({ created: 0 });
+      expect(titles()).toEqual(['Mine']);
+    });
+
+    it('matches the same thing on the same day even without any mark', () => {
+      make('Dentist');
+      sendAll();
+      reinstall();
+      expect(
+        remote(
+          timed({
+            id: 'plain',
+            summary: 'dentist',
+            start: { dateTime: '2026-12-22T10:00:00Z', timeZone: 'UTC' },
+            end: { dateTime: '2026-12-22T11:00:00Z' },
+          }),
+        ),
+      ).toMatchObject({ created: 0 });
+      expect(titles()).toEqual(['Dentist']);
+      expect(svc.db.get('SELECT google_id FROM gcal_links')?.google_id).toBe('plain');
+    });
+
+    it('swaps the copy for the real item when it arrives after Google was read', () => {
+      // Google is read while the account has not yet brought the item back.
+      const ev = timed({
+        id: 'g-late',
+        summary: 'Late',
+        extendedProperties: { private: { synqroyId: 'future-id' } },
+      });
+      expect(remote(ev)).toMatchObject({ created: 1 });
+      expect(titles()).toEqual(['Late']);
+      // Then the item arrives, under the id Google remembers.
+      const arrived = make('Late');
+      svc.db.run('UPDATE items SET id = ? WHERE id = ?', ['future-id', arrived.id]);
+      const p = plan();
+      expect(p.creates).toEqual([]);
+      expect(p.deletes).toEqual([]);
+      expect(titles()).toEqual(['Late']);
+      expect(svc.db.get('SELECT item_id FROM gcal_links')?.item_id).toBe('future-id');
+    });
+  });
+
+  describe('clearing copies made by a doubled sync', () => {
+    const count = (): number => (op('duplicates') as { count: number }).count;
+
+    it('finds none when nothing is doubled', () => {
+      make('One');
+      remote(timed());
+      expect(count()).toBe(0);
+    });
+
+    it('keeps the matched one and moves the extra to the Trash', () => {
+      const a = make('Twice');
+      sendAll();
+      // A second copy of the same thing, as an old reinstall made.
+      svc.itemsCreateFrom({
+        draft: { title: 'Twice', semanticType: 'event', temporal: SPAN },
+        source: { kind: 'import', externalId: 'gcal:primary:copy' },
+      });
+      expect(count()).toBe(1);
+      expect((op('removeDuplicates') as { removed: number }).removed).toBe(1);
+      expect(count()).toBe(0);
+      expect(
+        svc.db.get('SELECT deleted_at FROM items WHERE id = ?', [a.id])?.deleted_at,
+      ).toBeNull();
+      expect(svc.db.get('SELECT COUNT(*) AS n FROM items WHERE deleted_at IS NULL')?.n).toBe(1);
+    });
+
+    it('leaves two things the person made themselves alone', () => {
+      make('Same');
+      make('Same');
+      expect(count()).toBe(0);
+    });
+  });
+
   it('sends what came from Google back even from a folder that is not chosen', () => {
     const work = svc.directoriesCreate({ parentId: null, name: 'Work' });
     op('setConfig', { patch: { mode: 'only', folders: [work.ok ? work.value.id : ''] } });

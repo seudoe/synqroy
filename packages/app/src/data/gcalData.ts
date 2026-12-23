@@ -7,9 +7,10 @@
  * crash half way, or a lost link mends itself on the next run instead of making copies.
  */
 import { getItem, listDirectories } from '@synqroy/host/queries';
-import type { Item } from '@synqroy/core';
+import { findDuplicate, type IanaZone, type Instant, type Item } from '@synqroy/core';
 import { contentKey, fromGoogle, toGoogle, type GoogleEvent } from '../control/gcalMap.js';
 import type { IpcResult } from '../ipc/define.js';
+import { sameDay } from './captureData.js';
 import type { DataService } from './service.js';
 
 const LANDING_NAME = 'Google Calendar';
@@ -180,7 +181,54 @@ function link(svc: DataService, row: LinkRow & { calendarId: string }): void {
   );
 }
 
+/** How long a note about an event whose item has not arrived yet is kept. */
+const GHOST_DAYS = 30;
+
+/**
+ * An event this app sent earlier was read before its item was here again (after a reinstall the
+ * account brings the items back a little later). It came in as a copy; when the real item turns up,
+ * the copy goes and the item takes its place in Google, so neither side ends up with two.
+ */
+function settleGhosts(svc: DataService): void {
+  const config = readConfig(svc);
+  for (const r of svc.db.all("SELECT key, value FROM gcal_meta WHERE key LIKE 'ghost:%'")) {
+    const key = String(r.key);
+    const itemId = key.slice('ghost:'.length);
+    const [googleId = '', at = ''] = String(r.value).split('|');
+    if (Date.now() - Date.parse(at) > GHOST_DAYS * 86_400_000) {
+      setMeta(svc, key, undefined);
+      continue;
+    }
+    const item = getItem(svc.db, itemId);
+    if (item === undefined || item.deletedAt !== undefined) continue;
+    if (svc.db.get('SELECT 1 AS x FROM gcal_links WHERE item_id = ?', [itemId]) !== undefined) {
+      setMeta(svc, key, undefined);
+      continue;
+    }
+    const copy = svc.db.get(
+      'SELECT item_id FROM gcal_links WHERE calendar_id = ? AND google_id = ?',
+      [config.calendarId, googleId],
+    )?.item_id;
+    if (typeof copy === 'string' && copy !== itemId) {
+      svc.db.run('DELETE FROM gcal_links WHERE item_id = ?', [copy]);
+      const gone = getItem(svc.db, copy);
+      // Only a copy that came from Google is removed; anything else stays as it is.
+      if (gone?.source.externalId?.startsWith('gcal:') === true) svc.itemsDelete({ ids: [copy] });
+    }
+    link(svc, {
+      item_id: itemId,
+      calendarId: config.calendarId,
+      google_id: googleId,
+      etag: null,
+      revision: item.revision,
+      hash: '',
+    });
+    setMeta(svc, key, undefined);
+  }
+}
+
 function plan(svc: DataService): Plan {
+  settleGhosts(svc);
   const config = readConfig(svc);
   const allowed = allowedFolders(svc, config);
   const out: Plan = { creates: [], updates: [], deletes: [], more: false };
@@ -385,6 +433,24 @@ function remote(svc: DataService, events: readonly GoogleEvent[]): RemoteResult 
       result.skipped++;
       continue;
     }
+    // Already here without a link (after a reinstall or a reset): match it, never copy it.
+    const same = findHere(svc, config, googleId, got);
+    if (same !== undefined) {
+      link(svc, {
+        item_id: same.id,
+        calendarId: config.calendarId,
+        google_id: googleId,
+        etag: ev.etag ?? null,
+        revision: same.revision,
+        hash: '',
+      });
+      result.skipped++;
+      continue;
+    }
+    // This app sent it, but its item is not here yet: remember, and swap the copy for it later.
+    if (mine !== undefined) {
+      setMeta(svc, `ghost:${mine}`, `${googleId}|${new Date().toISOString()}`);
+    }
     const folder = landingFolder(svc);
     const created = svc.itemsCreateFrom({
       draft: { ...got, directoryId: folder },
@@ -405,6 +471,69 @@ function remote(svc: DataService, events: readonly GoogleEvent[]): RemoteResult 
     result.created++;
   }
   return result;
+}
+
+/** An item here, with no link, that is this event: where it came from, or the same thing on the same day. */
+function findHere(
+  svc: DataService,
+  config: GcalConfig,
+  googleId: string,
+  got: NonNullable<ReturnType<typeof fromGoogle>>,
+): Item | undefined {
+  const unlinked = (id: string): boolean =>
+    svc.db.get('SELECT 1 AS x FROM gcal_links WHERE item_id = ?', [id]) === undefined;
+  const key = externalKey(config.calendarId, googleId);
+  const origin = svc.db.get(
+    'SELECT id FROM items WHERE deleted_at IS NULL AND source_external_id = ?',
+    [key],
+  )?.id;
+  if (typeof origin === 'string' && unlinked(origin)) {
+    const item = getItem(svc.db, origin);
+    if (item !== undefined) return item;
+  }
+  const zone = config.calendarZone as IanaZone;
+  const now = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z') as Instant;
+  const candidates = sameDay(svc, { ...got, priority: 'normal' } as never, zone, now).filter(
+    (i) => i.deletedAt === undefined && i.locked !== true && i.hidden !== true && unlinked(i.id),
+  );
+  return findDuplicate(got, candidates, zone);
+}
+
+/**
+ * Items that are the same thing twice (same title, same time) where sync had a hand in at least one,
+ * for example after a reinstall that doubled everything. Returns the ids to remove: of each group the
+ * one that is matched with Google stays (or, failing that, the oldest). Events made by extensions
+ * and anything the person made twice on their own are left alone.
+ */
+function duplicates(svc: DataService): string[] {
+  const rows = svc.db.all(
+    `SELECT i.seq AS seq, i.id AS id, i.title AS title, i.shape AS shape, i.start_ms AS s, i.end_ms AS e,
+            i.start_date AS sd, i.end_date AS ed, i.recurring AS r, i.source_external_id AS ext,
+            l.item_id AS linked
+       FROM items i LEFT JOIN gcal_links l ON l.item_id = i.id
+      WHERE i.deleted_at IS NULL AND i.managed_by IS NULL`,
+  );
+  const groups = new Map<string, typeof rows>();
+  for (const r of rows) {
+    const key = [String(r.title).trim().toLowerCase(), r.shape, r.s, r.e, r.sd, r.ed, r.r].join(
+      '|',
+    );
+    groups.set(key, [...(groups.get(key) ?? []), r]);
+  }
+  const extras: string[] = [];
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    const touched = group.some(
+      (r) => r.linked !== null || (typeof r.ext === 'string' && r.ext.startsWith('gcal:')),
+    );
+    if (!touched) continue;
+    const ordered = [...group].sort(
+      (a, b) =>
+        Number(b.linked !== null) - Number(a.linked !== null) || Number(a.seq) - Number(b.seq),
+    );
+    for (const r of ordered.slice(1)) extras.push(String(r.id));
+  }
+  return extras;
 }
 
 interface PushedEntry {
@@ -467,6 +596,13 @@ export function gcalOp(svc: DataService, op: string, args: unknown): IpcResult<u
       const config = readConfig(svc);
       setMeta(svc, `token:${config.calendarId}`, typeof a.token === 'string' ? a.token : undefined);
       return done({});
+    }
+    case 'duplicates':
+      return done({ count: duplicates(svc).length });
+    case 'removeDuplicates': {
+      const ids = duplicates(svc);
+      if (ids.length > 0) svc.itemsDelete({ ids });
+      return done({ removed: ids.length });
     }
     case 'reset': {
       // A fresh start (another calendar, or disconnecting): items stay, the matches go.

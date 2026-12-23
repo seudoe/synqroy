@@ -954,6 +954,16 @@ export const contract = {
       errors: ['VALIDATION_FAILED'],
     }),
     syncNow: method({ params: z.object({}), result: entity<GcalState>(), errors: [] }),
+    duplicates: method({
+      params: z.object({}),
+      result: z.object({ count: z.number() }),
+      errors: [],
+    }),
+    removeDuplicates: method({
+      params: z.object({}),
+      result: z.object({ removed: z.number() }),
+      errors: [],
+    }),
   },
   gmail: {
     state: method({ params: z.object({}), result: entity<GmailState>(), errors: [] }),
