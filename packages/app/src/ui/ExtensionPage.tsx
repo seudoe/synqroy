@@ -23,7 +23,6 @@ import { KEY, PermissionsPanel, refresh, UninstallButton } from './ExtensionsVie
 import { t } from './i18n.js';
 import { askConsent } from './installFlow.js';
 import { Markdown } from './Markdown.js';
-import { shownDownloads, shownRating } from './placeholders.js';
 
 const row = { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } as const;
 const faint = { opacity: 0.7 } as const;
@@ -37,8 +36,9 @@ const storeAbout = (detail: MarketDetail | undefined): ExtensionAbout | undefine
 const day = (at: number): string =>
   new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(at);
 
-function Rating(): ReactNode {
-  const { stars, count } = shownRating;
+function Rating(props: { readonly average: number | null; readonly count: number }): ReactNode {
+  const { count } = props;
+  const stars = props.average === null ? 0 : Math.round(props.average);
   return (
     <span role="img" aria-label={t('ext.rated', { stars, count })} style={row}>
       <span aria-hidden style={{ letterSpacing: 2 }}>
@@ -376,8 +376,12 @@ export function ExtensionPage({ id }: { readonly id: string }): ReactNode {
           <h1 style={{ margin: 0, fontSize: 26 }}>{name}</h1>
           <div style={{ ...row, gap: 16 }}>
             <strong>{id.split('.')[0]}</strong>
-            <span>{t('ext.downloads', { count: shownDownloads(id) })}</span>
-            <Rating />
+            {detail !== undefined && (
+              <>
+                <span>{t('ext.downloads', { count: detail.installs })}</span>
+                <Rating average={detail.rating} count={detail.reviews} />
+              </>
+            )}
             {ext !== undefined && <span style={faint}>{t(`ext.status.${ext.status}`)}</span>}
           </div>
           <p style={{ margin: 0 }}>{ext?.description ?? detail?.description}</p>

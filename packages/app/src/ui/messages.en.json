@@ -244,7 +244,7 @@
   "ext.tab.features": "Features",
   "ext.tab.changelog": "Changelog",
   "ext.tabs": "About this extension",
-  "ext.downloads": "{count} downloads",
+  "ext.downloads": "{count} installed",
   "ext.rated": "Rated {stars} out of 5, {count} ratings",
   "ext.ratingCount": "({count})",
   "ext.noReadme": "This extension has no read me.",
