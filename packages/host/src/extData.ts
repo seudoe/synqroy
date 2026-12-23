@@ -370,6 +370,19 @@ export class ExtData {
     const existing = this.installation(id)?.mountDirectoryId ?? null;
     const dirs = listDirectories(this.db);
     let dirId = existing !== null && dirs.some((d) => d.id === existing) ? existing : null;
+    if (dirId === null) {
+      // A top-level folder that already carries the name is used as it is, unless another
+      // extension already owns it. Names are unique per level without regard to case.
+      const wanted = displayName.trim().slice(0, 80).toLowerCase();
+      const owned = new Set(
+        this.installations()
+          .filter((i) => i.id !== id)
+          .map((i) => i.mountDirectoryId),
+      );
+      dirId =
+        dirs.find((d) => d.parentId === null && d.name.toLowerCase() === wanted && !owned.has(d.id))
+          ?.id ?? null;
+    }
     const b = new OpBuilder({
       actor: owner,
       deviceId: this.deviceId,
@@ -380,7 +393,6 @@ export class ExtData {
     const ops: Operation[] = [];
     if (dirId === null) {
       const tree = treeOf(listDirectories(this.db, true));
-      // Folder names are unique per level without regard to case, so compare the same way.
       const taken = new Set(
         dirs.filter((d) => d.parentId === null).map((d) => d.name.toLowerCase()),
       );

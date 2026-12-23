@@ -572,12 +572,26 @@ describe('the calendar and ticked folders', () => {
 });
 
 describe('the extension folder name', () => {
-  it('avoids a folder whose name differs only by case', () => {
+  it('uses a folder that already has the name, whatever its case', () => {
     const made = svc.directoriesCreate({ parentId: null, name: 'unstop' });
-    expect(made.ok).toBe(true);
-    const id = svc.ext.provisionMount('acme.other', 'Unstop', []);
-    const listed = svc.directoriesList({ includeDeleted: false });
-    const name = listed.ok ? listed.value.find((d) => d.id === id)?.name : undefined;
-    expect(name).toBe('Unstop 2');
+    if (!made.ok) throw new Error('setup');
+    expect(svc.ext.provisionMount('acme.other', 'Unstop', [])).toBe(made.value.id);
+  });
+
+  it('does not take a folder another extension already owns', () => {
+    const first = svc.ext.provisionMount('acme.one', 'Shared', []);
+    svc.ext.installationUpsert({
+      id: 'acme.one',
+      version: '1.0.0',
+      dev: false,
+      source: 'test',
+      sha256: 'x',
+      approved: [],
+      manageOwnItems: true,
+      approvedOrigins: [],
+      manifest: {},
+      mountDirectoryId: first,
+    });
+    expect(svc.ext.provisionMount('acme.two', 'Shared', [])).not.toBe(first);
   });
 });
