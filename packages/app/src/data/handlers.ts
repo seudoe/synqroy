@@ -5,6 +5,7 @@ import type { DataService } from './service.js';
 import { adminOp, toIpc } from './extAdmin.js';
 import { captureOp } from './captureData.js';
 import { gcalOp } from './gcalData.js';
+import { gmailOp } from './gmailData.js';
 import { syncOp } from './syncData.js';
 import { assistantOp } from './assistantOps.js';
 
@@ -19,6 +20,7 @@ export const MAIN_DOMAINS: ReadonlySet<string> = new Set([
   'window',
   'extensions',
   'gcal',
+  'gmail',
 ]);
 
 /** Domains that exist in the contract but are never reachable from the renderer. */
@@ -41,6 +43,7 @@ export function buildHandlers(
     'xhost.ai': h((p: { op: string; args: unknown }) => assistantOp(svc, p.op, p.args)),
     'xhost.capture': h((p: { op: string; args: unknown }) => captureOp(svc, p.op, p.args)),
     'xhost.gcal': h((p: { op: string; args: unknown }) => gcalOp(svc, p.op, p.args)),
+    'xhost.gmail': h((p: { op: string; args: unknown }) => gmailOp(svc, p.op, p.args)),
     'xhost.admin': h((p: { op: string; args: unknown }) => toIpc(adminOp(svc, p.op, p.args))),
     'directories.list': h((p: Parameters<DataService['directoriesList']>[0]) =>
       svc.directoriesList(p),

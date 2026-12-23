@@ -11,6 +11,7 @@ export interface AppEvent {
     | 'update-ready'
     | 'account'
     | 'gcal'
+    | 'gmail'
     | 'assistant'
     | 'voice-toggle'
     | 'ext-ui';

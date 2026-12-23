@@ -25,7 +25,7 @@ const POLICY = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   // Google Calendar sync talks to Google from the page, with the person's own token.
-  "connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com",
+  "connect-src 'self' https://www.googleapis.com https://gmail.googleapis.com https://oauth2.googleapis.com",
   "object-src 'none'",
   "base-uri 'none'",
   "form-action 'self'",

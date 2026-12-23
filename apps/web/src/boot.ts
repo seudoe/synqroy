@@ -5,6 +5,8 @@ import { startAlerts, type AlertsController } from '@synqroy/app/control/alerts'
 import { AssistantController } from '@synqroy/app/control/assistant';
 import { GcalController } from '@synqroy/app/control/gcal';
 import { handleGcalIpc } from '@synqroy/app/control/gcalIpc';
+import { GmailController } from '@synqroy/app/control/gmail';
+import { handleGmailIpc } from '@synqroy/app/control/gmailIpc';
 import { handleAssistantIpc } from '@synqroy/app/control/assistantIpc';
 import viewBootstrap from '@synqroy/app/view-bootstrap?raw';
 import { createBridge, type WebBridge } from './bridge.js';
@@ -98,6 +100,7 @@ export async function boot(root: HTMLElement, worker: WorkerLike): Promise<void>
     alerts?: AlertsController;
     extensions?: WebRuntime;
     gcal?: GcalController;
+    gmail?: GmailController;
   } = {};
   const data = dataClient(worker, (batch) => {
     late.web?.changed(batch);
@@ -156,6 +159,24 @@ export async function boot(root: HTMLElement, worker: WorkerLike): Promise<void>
     },
   });
   late.gcal = gcal;
+  const gmail = new GmailController({
+    data: (op, args) => data.call('xhost.gmail', { op, args }),
+    server: () => controller.state().server,
+    ...redirectGcal(
+      sessionStorage,
+      () => location.pathname + location.search,
+      (url) => {
+        location.assign(url);
+      },
+      'gmail',
+    ),
+    token: gcalTokenStore(localStorage, secretCipher(storedKey()), 'gmail'),
+    ai: () => controller.api(),
+    emit: (state) => {
+      late.web?.emit({ type: 'gmail', payload: state });
+    },
+  });
+  late.gmail = gmail;
 
   const openItem = (id: string): void => {
     window.focus();
@@ -220,6 +241,7 @@ export async function boot(root: HTMLElement, worker: WorkerLike): Promise<void>
       window: () => Promise.resolve({ ok: true, value: {} }),
       extensions: extensionsDomain(extensions),
       gcal: (channel, params) => handleGcalIpc(gcal, channel, params),
+      gmail: (channel, params) => handleGmailIpc(gmail, channel, params),
     },
   });
   late.web = bridge;
@@ -233,8 +255,9 @@ export async function boot(root: HTMLElement, worker: WorkerLike): Promise<void>
   }
   // Google Calendar's sign-in comes back to its own address, like the account's does.
   const gcalBack = returnedGcal(sessionStorage, new URL(location.href));
+  const gmailBack = returnedGcal(sessionStorage, new URL(location.href), 'gmail');
   if (location.pathname === '/gcal/return') {
-    history.replaceState(null, '', returnPath(gcalBack?.back ?? null));
+    history.replaceState(null, '', returnPath(gcalBack?.back ?? gmailBack?.back ?? null));
   }
   let problem: string | undefined;
   if (answer !== undefined) {
@@ -306,6 +329,7 @@ export async function boot(root: HTMLElement, worker: WorkerLike): Promise<void>
   // often while the tab is on screen.
   const watch = (): void => {
     gcal.setWatching(document.visibilityState === 'visible');
+    gmail.setWatching(document.visibilityState === 'visible');
   };
   addEventListener('visibilitychange', watch);
   watch();
@@ -317,6 +341,17 @@ export async function boot(root: HTMLElement, worker: WorkerLike): Promise<void>
       await gcal.completeReturn(
         { ticket: gcalBack.ticket, error: gcalBack.error, state: gcalBack.state },
         gcalBack.expected,
+      );
+    })
+    .catch(() => undefined);
+  void gmail
+    .start()
+    .then(async () => {
+      if (gmailBack === undefined) return;
+      bridge.emit({ type: 'navigate', payload: 'synqroy://view/gmail' });
+      await gmail.completeReturn(
+        { ticket: gmailBack.ticket, error: gmailBack.error, state: gmailBack.state },
+        gmailBack.expected,
       );
     })
     .catch(() => undefined);

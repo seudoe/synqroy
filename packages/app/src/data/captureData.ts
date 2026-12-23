@@ -35,7 +35,12 @@ export function folderOptions(svc: DataService): FolderOption[] {
 }
 
 /** Items on the day `draft` happens, to compare titles with. */
-function sameDay(svc: DataService, draft: CaptureDraft, zone: IanaZone, now: Instant): Item[] {
+export function sameDay(
+  svc: DataService,
+  draft: CaptureDraft,
+  zone: IanaZone,
+  now: Instant,
+): Item[] {
   const t = draft.temporal;
   const day =
     t.shape === 'calendar_period'

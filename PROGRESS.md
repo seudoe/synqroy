@@ -1824,3 +1824,50 @@ account) and had no Google Calendar sync (the controller was desktop-only).
   Sync only runs while the tab is open.
 - Extensions that were never published to the marketplace cannot be restored: the server holds no package for them.
 - Desktop sign-in not remembered on download/install: not reproduced here (the session file refreshes normally).
+
+## Gmail: events found in mail go into a "Gmail" folder (2026-12-23)
+
+**Idea.** Read the person's Gmail, find the plans in it (invites, bookings, interviews, deadlines) and put them in
+the calendar under a "Gmail" folder. A built-in tab (not an extension), like Google Calendar, with settings for
+what kind of mail is read. Nothing from the email is kept: only the event found and a link to the message.
+
+**Built**
+
+- **Server.** `/v1/gcal/start` takes `service=calendar|gmail` (signed into the state, checked on return with the
+  right scope: `gmail.readonly` for mail). Claim and refresh are shared. New `POST /v1/ai/mail` with its own daily
+  allowance (`AI_DAILY_MAIL`, default 150) and `MAIL_PROMPT`. The page policy allows `gmail.googleapis.com`.
+- **Reading a message** (`control/gmailMime.ts`, no network): sender, text (HTML turned into text), calendar invites
+  (`.ics`, including cancellations, changed times, whole days, named zones), event markup (JSON-LD for events and
+  flight, train, bus, hotel, table and ticket bookings), and a cheap check (plan word + date) before any AI is asked.
+- **Calendar side** (`data/gmailData.ts`, migration v5 `gmail_entries` / `gmail_seen`): every found event has a key
+  (the invite's id, or name and day), so a reminder or reply is the same event. Same invite again updates the
+  event, a cancellation removes it, an event the calendar already has is skipped. Approval: ask for AI finds only
+  (default), for all, or never. Events go to the top-level "Gmail" folder (an existing one is reused).
+- **Controller** (`control/gmail.ts`): saved sign-in, checks Gmail's history from where it stopped (falls back to a
+  search of the inbox when Google forgets), up to 30 messages a run, every 5 minutes (1 minute while the window is
+  on screen), one run at a time. Mailing lists (`List-Unsubscribe`, `Precedence: bulk`) never go to the AI. If the AI
+  is out of allowance the message is left for later. Toast after a check that found something or failed; the
+  quiet background check says nothing when it found nothing and reports a failure once.
+- **Tab** (`ui/GmailPane.tsx`, left bar "Gmail"): connect, on/off, which Gmail tabs (Primary, Updates, Forums,
+  Social, Promotions), which kinds (invites, bookings, AI-read other mail), approval, how far back to read when
+  turned on, blocked senders and domains, check now, and the "to review" list with Add / Not an event / Add all.
+- **Wiring:** desktop (`xhost.gmail`, `gmail` IPC domain, own token file `gmail.json`), web (own pending answer and
+  token keys per service, same `/gcal/return` page).
+- **Icons.** The Google Calendar and Gmail tabs use one-colour Google glyphs (`google-calendar`, `gmail`) in place
+  of the generic refresh icon.
+
+**Errors and fixes**
+
+- A lint conflict between `non-nullable-type-assertion-style` and `no-non-null-assertion` on the scope lookup:
+  fixed with a lookup table.
+- Tests: turning reading on starts a check by itself, so a test that then ran its own check raced with it; tests now
+  wait for the first check to end.
+
+**Left**
+
+- Try it for real. Google Cloud needs: Gmail API on, the scope `gmail.readonly`, your account as a test user, and the
+  redirect `<server>/v1/gcal/callback` (the same one Calendar uses). While the app is unverified Google ends the
+  sign-in after 7 days. The AI part needs a Synqroy account sign-in.
+- Public use needs Google's verification: a domain of your own, a privacy policy, a demo video and, for `gmail.readonly`
+  (a restricted scope), a yearly paid security assessment.
+- The tab has not been looked at in the running app yet. Attachments other than `.ics` are not read.

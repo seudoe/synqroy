@@ -323,7 +323,7 @@ describe('data service', () => {
     svc.close();
     svc = new DataService({ dir, appVersion: '0', platform: 'test', systemZone: 'UTC', now: tick });
     expect(must(svc.itemsRecent({ limit: 5 })).map((i) => i.title)).toEqual(['Keep']);
-    expect(svc.profile.schemaVersion).toBe(4);
+    expect(svc.profile.schemaVersion).toBe(5);
   });
 });
 

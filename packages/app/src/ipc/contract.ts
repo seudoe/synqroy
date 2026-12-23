@@ -22,6 +22,7 @@ import type {
 import type { CaptureState } from '../capture.js';
 import type { AccountDevices, AccountState, OtherExtension, SyncProblems } from './account.js';
 import type { GcalState } from './gcal.js';
+import type { GmailState, GmailSuggestion } from './gmail.js';
 import { entity, method, type ClientApi } from './define.js';
 
 const id = z.string().min(1).max(64);
@@ -288,6 +289,11 @@ export const contract = {
       errors: [],
     }),
     gcal: method({
+      params: z.object({ op: z.string().max(40), args: z.unknown() }),
+      result: z.unknown(),
+      errors: [],
+    }),
+    gmail: method({
       params: z.object({ op: z.string().max(40), args: z.unknown() }),
       result: z.unknown(),
       errors: [],
@@ -948,6 +954,57 @@ export const contract = {
       errors: ['VALIDATION_FAILED'],
     }),
     syncNow: method({ params: z.object({}), result: entity<GcalState>(), errors: [] }),
+  },
+  gmail: {
+    state: method({ params: z.object({}), result: entity<GmailState>(), errors: [] }),
+    connect: method({ params: z.object({}), result: entity<GmailState>(), errors: [] }),
+    cancelConnect: method({ params: z.object({}), result: z.object({}), errors: [] }),
+    disconnect: method({ params: z.object({}), result: entity<GmailState>(), errors: [] }),
+    configure: method({
+      params: z.object({
+        patch: z
+          .object({
+            enabled: z.boolean(),
+            categories: z
+              .object({
+                primary: z.boolean(),
+                updates: z.boolean(),
+                forums: z.boolean(),
+                social: z.boolean(),
+                promotions: z.boolean(),
+              })
+              .partial()
+              .strict(),
+            read: z
+              .object({ invites: z.boolean(), bookings: z.boolean(), ai: z.boolean() })
+              .partial()
+              .strict(),
+            approval: z.enum(['ai', 'all', 'none']),
+            blocked: z.array(z.string().max(200)).max(500),
+            backDays: z.union([z.literal(0), z.literal(7), z.literal(30)]),
+          })
+          .partial()
+          .strict(),
+      }),
+      result: entity<GmailState>(),
+      errors: ['VALIDATION_FAILED'],
+    }),
+    syncNow: method({ params: z.object({}), result: entity<GmailState>(), errors: [] }),
+    suggestions: method({
+      params: z.object({}),
+      result: entity<GmailSuggestion[]>(),
+      errors: [],
+    }),
+    accept: method({
+      params: z.object({ keys: z.array(z.string().max(300)).max(500).optional() }),
+      result: entity<GmailState>(),
+      errors: [],
+    }),
+    dismiss: method({
+      params: z.object({ keys: z.array(z.string().max(300)).max(500).optional() }),
+      result: entity<GmailState>(),
+      errors: [],
+    }),
   },
   backups: {
     list: method({

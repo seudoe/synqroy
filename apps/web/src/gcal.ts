@@ -9,8 +9,13 @@ import type { SecretCipher } from '@synqroy/host/mainHandlers';
 import { Buffer } from './platform/buffer.js';
 import type { KeyValue } from './stores.js';
 
-const KEY = 'synqroy.gcal';
-const TOKEN = 'synqroy.gcalToken';
+/** Google Calendar and Gmail share the server's sign-in; each keeps its own pending answer and token. */
+export type GoogleService = 'calendar' | 'gmail';
+const KEY: Record<GoogleService, string> = { calendar: 'synqroy.gcal', gmail: 'synqroy.gmail' };
+const TOKEN: Record<GoogleService, string> = {
+  calendar: 'synqroy.gcalToken',
+  gmail: 'synqroy.gmailToken',
+};
 
 interface Pending {
   readonly state: string;
@@ -27,21 +32,25 @@ const fromBase64 = (text: string): Uint8Array =>
   Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 
 /** The refresh token, sealed in this browser's storage. */
-export function gcalTokenStore(storage: KeyValue, cipher: SecretCipher): GcalDeps['token'] {
+export function gcalTokenStore(
+  storage: KeyValue,
+  cipher: SecretCipher,
+  service: GoogleService = 'calendar',
+): GcalDeps['token'] {
   return {
     load: async () => {
       try {
-        const text = storage.getItem(TOKEN);
+        const text = storage.getItem(TOKEN[service]);
         return text === null ? undefined : await cipher.decrypt(Buffer.from(fromBase64(text)));
       } catch {
         return undefined;
       }
     },
     save: async (token) => {
-      storage.setItem(TOKEN, toBase64(await cipher.encrypt(token)));
+      storage.setItem(TOKEN[service], toBase64(await cipher.encrypt(token)));
     },
     clear: () => {
-      storage.removeItem(TOKEN);
+      storage.removeItem(TOKEN[service]);
       return Promise.resolve();
     },
   };
@@ -55,6 +64,7 @@ export function redirectGcal(
   tab: KeyValue,
   here: () => string,
   go: (url: string) => void,
+  service: GoogleService = 'calendar',
 ): Pick<GcalDeps, 'listen' | 'open'> {
   return {
     listen: (): Promise<Loopback> =>
@@ -67,7 +77,7 @@ export function redirectGcal(
     open: (url) => {
       const state = new URL(url).searchParams.get('state') ?? '';
       const pending: Pending = { state, back: here() };
-      tab.setItem(KEY, JSON.stringify(pending));
+      tab.setItem(KEY[service], JSON.stringify(pending));
       go(url);
       return Promise.resolve();
     },
@@ -78,6 +88,7 @@ export function redirectGcal(
 export function returnedGcal(
   tab: KeyValue,
   url: URL,
+  service: GoogleService = 'calendar',
 ):
   | {
       ticket: string | null;
@@ -88,9 +99,12 @@ export function returnedGcal(
     }
   | undefined {
   if (url.pathname !== '/gcal/return') return undefined;
-  const text = tab.getItem(KEY);
+  // The server says which one the sign-in was for; an answer with no word on it is Calendar's.
+  const asked: GoogleService = url.searchParams.get('service') === 'gmail' ? 'gmail' : 'calendar';
+  if (asked !== service) return undefined;
+  const text = tab.getItem(KEY[service]);
   if (text === null) return undefined;
-  tab.removeItem(KEY);
+  tab.removeItem(KEY[service]);
   const pending = JSON.parse(text) as Pending;
   return {
     ticket: url.searchParams.get('ticket'),

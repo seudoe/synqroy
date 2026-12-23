@@ -30,6 +30,7 @@ export interface AppEvent {
     | 'voice-toggle'
     | 'account'
     | 'gcal'
+    | 'gmail'
     | 'ext-ui';
   readonly payload?: unknown;
 }

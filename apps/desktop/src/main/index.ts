@@ -31,6 +31,8 @@ import { fileStore } from '@synqroy/app/control/files';
 import { loopbackSignIn, sessionFile } from './signIn.js';
 import { GcalController } from '@synqroy/app/control/gcal';
 import { handleGcalIpc } from '@synqroy/app/control/gcalIpc';
+import { GmailController } from '@synqroy/app/control/gmail';
+import { handleGmailIpc } from '@synqroy/app/control/gmailIpc';
 import { gcalLoopback, tokenFile } from './gcalLoopback.js';
 import { handleAccountIpc } from '@synqroy/app/control/accountIpc';
 import { EXTENSION_SCHEME_PRIVILEGES } from '../extensions/register.js';
@@ -80,6 +82,7 @@ let alerts: AlertsController | undefined;
 let extensions: ExtensionRuntime | undefined;
 let account: AccountController | undefined;
 let gcal: GcalController | undefined;
+let gmail: GmailController | undefined;
 let capture: CaptureShell | undefined;
 let captures: CaptureController | undefined;
 let voice: VoiceShell | undefined;
@@ -227,13 +230,18 @@ function createWindow(): BrowserWindow {
   });
   // Google Calendar is checked more often while the window can be seen.
   const seen = (): void => {
-    gcal?.setWatching(!win.isDestroyed() && win.isVisible() && !win.isMinimized());
+    const onScreen = !win.isDestroyed() && win.isVisible() && !win.isMinimized();
+    gcal?.setWatching(onScreen);
+    gmail?.setWatching(onScreen);
   };
   win.on('show', seen);
   win.on('hide', seen);
   win.on('minimize', seen);
   win.on('restore', seen);
-  win.on('closed', () => gcal?.setWatching(false));
+  win.on('closed', () => {
+    gcal?.setWatching(false);
+    gmail?.setWatching(false);
+  });
   win.webContents.on('render-process-gone', (_e, details) => {
     if (details.reason !== 'clean-exit' && !quitting) {
       win.destroy();
@@ -540,6 +548,22 @@ if (!app.requestSingleInstanceLock()) {
       },
     });
     gcal = google;
+    const mail = new GmailController({
+      data: (op, args) => client.call('xhost.gmail', { op, args }),
+      server: () => controller.state().server,
+      open: (url) => shell.openExternal(url),
+      listen: gcalLoopback,
+      token: tokenFile(join(dir, 'gmail.json'), {
+        available: () => safeStorage.isAsyncEncryptionAvailable(),
+        encrypt: (s) => safeStorage.encryptStringAsync(s),
+        decrypt: async (b) => (await safeStorage.decryptStringAsync(b)).result,
+      }),
+      ai: () => controller.api(),
+      emit: (state) => {
+        send('synqroy:event', { type: 'gmail', payload: state });
+      },
+    });
+    gmail = mail;
     const aiData = (op: string, args: Record<string, unknown>) =>
       client.call('xhost.ai', { op, args });
     const zone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -578,6 +602,7 @@ if (!app.requestSingleInstanceLock()) {
       capture: (channel, params) =>
         handleCaptureIpc(reader.shell, reader.controller, channel, params),
       gcal: (channel, params) => handleGcalIpc(google, channel, params),
+      gmail: (channel, params) => handleGmailIpc(mail, channel, params),
       assistant: (channel, params) =>
         handleAssistantIpc(helper, aiData, zone, channel, params, speech()),
       account: (channel, params) =>
@@ -626,6 +651,9 @@ if (!app.requestSingleInstanceLock()) {
       });
       await google.start().catch((e: unknown) => {
         process.stderr.write(`Google Calendar sync did not start: ${String(e)}\n`);
+      });
+      await mail.start().catch((e: unknown) => {
+        process.stderr.write(`Gmail did not start: ${String(e)}\n`);
       });
     }
     if (newProfile && options.seed !== undefined) {
@@ -689,6 +717,7 @@ if (!app.requestSingleInstanceLock()) {
     extensions?.stop();
     account?.stop();
     gcal?.stop();
+    gmail?.stop();
     data?.stop();
     speechEngine?.stop();
   });

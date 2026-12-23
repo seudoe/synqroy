@@ -81,7 +81,14 @@ const builtins = (): readonly Builtin[] => [
     place: 'sidebar',
     container: 'gcal',
     title: t('gcal.title'),
-    icon: 'refresh',
+    icon: 'google-calendar',
+  },
+  {
+    id: 'gmail',
+    place: 'sidebar',
+    container: 'gmail',
+    title: t('gmail.title'),
+    icon: 'gmail',
   },
   ...(devHostProfile === null
     ? []

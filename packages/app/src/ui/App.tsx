@@ -15,6 +15,7 @@ import {
 } from './commands.js';
 import { NotificationCentre } from './NotificationCentre.js';
 import { useGcalToasts } from './GcalToasts.js';
+import { useGmailToasts } from './GmailToasts.js';
 import { FirstRun } from './FirstRun.js';
 import { QuickAdd } from './QuickAdd.js';
 import { pickPackage } from './installFlow.js';
@@ -178,6 +179,7 @@ export function App(): ReactNode {
   useChangeEvents();
   useExtensionEvents();
   useGcalToasts();
+  useGmailToasts();
   const extensions = useExtensionUi();
   useTabUpkeep();
   const mainTitle = useMainTitle();
@@ -238,6 +240,7 @@ export function App(): ReactNode {
         if (e.type === 'notification') useUi.getState().set({ centreOpen: true });
         if (e.type === 'navigate' && e.payload === 'synqroy://settings/account') openSettings();
         if (e.type === 'navigate' && e.payload === 'synqroy://view/gcal') revealView('gcal');
+        if (e.type === 'navigate' && e.payload === 'synqroy://view/gmail') revealView('gmail');
         if (e.type === 'update-ready' && typeof e.payload === 'string')
           notify({ title: e.payload });
         if (e.type === 'open-item' && typeof e.payload === 'string') {

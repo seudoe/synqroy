@@ -229,6 +229,24 @@ CREATE UNIQUE INDEX gcal_links_google ON gcal_links(calendar_id, google_id);
 CREATE TABLE gcal_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `,
   },
+  {
+    version: 5,
+    name: 'gmail',
+    sql: `
+-- What was found in mail: waiting for the person, added to the calendar, or turned down.
+CREATE TABLE gmail_entries (
+  key TEXT PRIMARY KEY,
+  message_id TEXT NOT NULL,
+  status TEXT NOT NULL,
+  item_id TEXT,
+  json TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX gmail_entries_status ON gmail_entries(status);
+-- Messages already read, so that none is read twice.
+CREATE TABLE gmail_seen (message_id TEXT PRIMARY KEY, seen_at TEXT NOT NULL);
+`,
+  },
 ];
 
 export const CURRENT_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? 0;

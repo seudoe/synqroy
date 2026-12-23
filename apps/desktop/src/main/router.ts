@@ -22,6 +22,7 @@ export interface RouterDeps {
   readonly assistant: (channel: string, params: unknown) => Promise<IpcResult<unknown>>;
   readonly capture: (channel: string, params: unknown) => Promise<IpcResult<unknown>>;
   readonly gcal: (channel: string, params: unknown) => Promise<IpcResult<unknown>>;
+  readonly gmail: (channel: string, params: unknown) => Promise<IpcResult<unknown>>;
   readonly setTheme: (t: { background: string; foreground: string; dark: boolean }) => void;
 }
 
@@ -64,6 +65,7 @@ export function registerRouter(deps: RouterDeps): void {
       if (domain === 'assistant') return deps.assistant(channel, parsed.data);
       if (domain === 'capture') return deps.capture(channel, parsed.data);
       if (domain === 'gcal') return deps.gcal(channel, parsed.data);
+      if (domain === 'gmail') return deps.gmail(channel, parsed.data);
       if (channel === 'shell.openExternal') {
         const url = (parsed.data as { url: string }).url;
         if (!isSafeExternalUrl(url)) {
