@@ -82,6 +82,8 @@ import {
   ShapePeriod,
   FolderFilled,
   FolderOpenFilled,
+  Gmail,
+  GoogleCalendar,
 } from './glyphs.js';
 import styles from './icon.module.css';
 
@@ -171,6 +173,8 @@ const DOMAIN_GLYPHS = {
   'list-checks': ListChecks,
   'folder-filled': FolderFilled,
   'folder-open-filled': FolderOpenFilled,
+  gmail: Gmail,
+  'google-calendar': GoogleCalendar,
 } as const satisfies Record<string, ComponentType<GlyphProps>>;
 
 const ICONS: Readonly<Record<IconName, ComponentType<GlyphProps>>> = {

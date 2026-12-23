@@ -108,6 +108,24 @@ export const PriorityCritical = (p: GlyphProps): ReactNode => (
   </Svg>
 );
 
+/** Google Calendar's mark, in one colour so that it follows the theme. */
+export const GoogleCalendar = (p: GlyphProps): ReactNode => (
+  <Svg {...p} fill="currentColor" stroke="none">
+    <path
+      fillRule="evenodd"
+      clipRule="evenodd"
+      d="M16.5 1H3a2 2 0 0 0-2 2v13.5h5V6h10.5V1ZM18 1v5h5V3a2 2 0 0 0-2-2h-3Zm5 6.5h-5v9h5v-9ZM23 18h-5v5l5-5Zm-6.5 5v-5h-9v5h9ZM6 23v-5H1v3a2 2 0 0 0 2 2h3Zm9.39-14.92a.75.75 0 0 1 .415.67v6.5h-1.5v-5l-.8.6-.9-1.2 2-1.5a.75.75 0 0 1 .786-.07Zm-6.75 2.06c.116-.285.163-.393.25-.475.053-.05.2-.165.665-.165.356 0 .505.131.591.25a.93.93 0 0 1 .16.5c0 .088-.16.75-1.25.75v1.5c1.09 0 1.25.662 1.25.75a.93.93 0 0 1-.16.5c-.086.119-.235.25-.59.25-.465 0-.613-.115-.665-.165-.088-.082-.135-.19-.252-.476l-1.389.567.022.055c.089.221.25.623.587.943.403.382.96.576 1.696.576.845 0 1.445-.369 1.809-.874a2.425 2.425 0 0 0 .441-1.376c0-.467-.217-1.046-.687-1.5.47-.454.687-1.033.687-1.5 0-.37-.105-.908-.441-1.376C11 8.37 10.399 8 9.555 8c-.735 0-1.293.194-1.696.576-.338.32-.498.722-.587.943l-.022.055 1.39.567Z"
+    />
+  </Svg>
+);
+
+/** Gmail's envelope, in one colour so that it follows the theme. */
+export const Gmail = (p: GlyphProps): ReactNode => (
+  <Svg strokeWidth={1.5} {...p}>
+    <path d="m1.5 8.24 5 3.695m-5-3.696V19.5h5v-7.565m-5-3.696V6.5a2 2 0 0 1 2-2h.782a2 2 0 0 1 1.153.366l1.065.752m0 6.317L12 16l5.5-4.065m-11 0V5.618m11 6.317 5-3.696m-5 3.696V19.5h5V8.24m-5 3.695V5.618m5 2.621V6.5a2 2 0 0 0-2-2h-.782a2 2 0 0 0-1.153.366l-1.065.752m-11 0L12 9.5l5.5-3.882" />
+  </Svg>
+);
+
 /** A directory, filled so that its colour can be told apart. */
 export const FolderFilled = (p: GlyphProps): ReactNode => (
   <Svg {...p}>
