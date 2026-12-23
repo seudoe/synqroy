@@ -12,7 +12,7 @@ import { openAiCompatible } from './providers.js';
 
 let s: Awaited<ReturnType<typeof startServer>>;
 beforeAll(async () => {
-  s = await startServer({ AI_DAILY_CAPTURE: '2' });
+  s = await startServer({ AI_DAILY_CAPTURE: '2', AI_DAILY_MAIL: '1' });
 });
 afterAll(async () => {
   await s.stop();
@@ -246,6 +246,7 @@ describe('isolation between accounts', () => {
       ['GET', `/v1/files/${'a'.repeat(64)}`],
       ['POST', '/v1/ai/chat'],
       ['POST', '/v1/ai/extract'],
+      ['POST', '/v1/ai/mail'],
       ['POST', '/v1/ai/complete'],
       ['GET', '/v1/ai/info'],
     ] as const) {
@@ -340,6 +341,21 @@ describe('AI gateway', () => {
       '/v1/ai/info',
     );
     expect(info.body.quotas.assistant.remaining).toBe(49);
+  });
+
+  it('reads mail on an allowance of its own, apart from captures', async () => {
+    const a = await s.signIn('mail@example.com');
+    const mail = () => a.call('POST', '/v1/ai/mail', { text: 'dinner on friday', schema: {} });
+    expect((await mail()).status).toBe(200);
+    expect((await mail()).status).toBe(429);
+    // Captures were not touched by it.
+    const capture = await a.call('POST', '/v1/ai/extract', { text: 'lunch', schema: {} });
+    expect(capture.status).toBe(200);
+    const info = await a.call<{ quotas: { mail: { limit: number; remaining: number } } }>(
+      'GET',
+      '/v1/ai/info',
+    );
+    expect(info.body.quotas.mail).toEqual({ limit: 1, remaining: 0 });
   });
 
   it('moves to the next provider when one is rate limited', async () => {

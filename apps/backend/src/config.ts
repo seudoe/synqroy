@@ -71,6 +71,7 @@ const EnvSchema = z.object({
   GEMINI_FALLBACK_MODEL: z.string().default('gemini-3.5-flash-lite'),
   AI_DAILY_ASSISTANT: count(50),
   AI_DAILY_CAPTURE: count(20),
+  AI_DAILY_MAIL: count(150),
   AI_DAILY_VOICE: count(100),
   /** Previews of speech while it is still being said; one roughly every second. */
   AI_DAILY_VOICE_LIVE: count(1800),

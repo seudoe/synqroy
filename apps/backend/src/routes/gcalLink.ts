@@ -18,6 +18,17 @@ export const GCAL_SCOPES = [
   'https://www.googleapis.com/auth/calendar.events',
   'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
 ] as const;
+/** Reading mail, nothing else: the Gmail tab never sends, changes or deletes a message. */
+export const GMAIL_SCOPES = ['https://www.googleapis.com/auth/gmail.readonly'] as const;
+
+type Service = 'calendar' | 'gmail';
+const SCOPES: Record<Service, readonly string[]> = {
+  calendar: GCAL_SCOPES,
+  gmail: GMAIL_SCOPES,
+};
+
+/** The one permission each link cannot do without. */
+const REQUIRED: Record<Service, string> = { calendar: GCAL_SCOPES[0], gmail: GMAIL_SCOPES[0] };
 
 const START_TTL_MS = 10 * 60_000;
 const TICKET_TTL_MS = 2 * 60_000;
@@ -56,20 +67,30 @@ export function gcalRoutes(deps: DepsUsed, fetcher: typeof fetch = fetch): Hono<
   const sign = (data: string): string =>
     createHmac('sha256', config.secret).update(`gcal.${data}`).digest('base64url');
 
-  /** The browser's `state`: where the person's computer is listening, signed so it cannot be changed. */
-  const pack = (port: number, state: string): string => {
-    const body = `${String(port)}.${String(now() + START_TTL_MS)}.${state}`;
+  /**
+   * The browser's `state`: where the person's computer is listening and which Google service it is
+   * for, signed so that neither can be changed.
+   */
+  const pack = (port: number, state: string, service: Service): string => {
+    const body = `${String(port)}.${String(now() + START_TTL_MS)}.${state}.${service}`;
     return `${body}.${sign(body)}`;
   };
-  const unpack = (value: string): { port: number; state: string } | undefined => {
+  const unpack = (value: string): { port: number; state: string; service: Service } | undefined => {
     const parts = value.split('.');
-    if (parts.length !== 4) return undefined;
-    const [port, until, state, signature] = parts as [string, string, string, string];
+    if (parts.length !== 5) return undefined;
+    const [port, until, state, service, signature] = parts as [
+      string,
+      string,
+      string,
+      string,
+      string,
+    ];
+    if (service !== 'calendar' && service !== 'gmail') return undefined;
     const given = Buffer.from(signature);
-    const wanted = Buffer.from(sign(`${port}.${until}.${state}`));
+    const wanted = Buffer.from(sign(`${port}.${until}.${state}.${service}`));
     if (given.length !== wanted.length || !timingSafeEqual(given, wanted)) return undefined;
     if (Number(until) < now()) return undefined;
-    return { port: Number(port), state };
+    return { port: Number(port), state, service };
   };
 
   const tokenCall = async (
@@ -111,6 +132,7 @@ export function gcalRoutes(deps: DepsUsed, fetcher: typeof fetch = fetch): Hono<
           .int()
           .refine((n) => n === 0 || (n >= 1024 && n <= 65535)),
         state: z.string().regex(/^[A-Za-z0-9_-]{8,200}$/),
+        service: z.enum(['calendar', 'gmail']).default('calendar'),
       })
       .safeParse(c.req.query());
     if (!q.success) throw new ApiError(400, 'VALIDATION', 'This link is not valid.');
@@ -119,10 +141,10 @@ export function gcalRoutes(deps: DepsUsed, fetcher: typeof fetch = fetch): Hono<
     url.searchParams.set('client_id', id);
     url.searchParams.set('redirect_uri', callback);
     url.searchParams.set('response_type', 'code');
-    url.searchParams.set('scope', GCAL_SCOPES.join(' '));
+    url.searchParams.set('scope', SCOPES[q.data.service].join(' '));
     url.searchParams.set('access_type', 'offline');
     url.searchParams.set('prompt', 'consent');
-    url.searchParams.set('state', pack(q.data.port, q.data.state));
+    url.searchParams.set('state', pack(q.data.port, q.data.state, q.data.service));
     return c.redirect(url.toString(), 302);
   });
 
@@ -136,6 +158,7 @@ export function gcalRoutes(deps: DepsUsed, fetcher: typeof fetch = fetch): Hono<
         ? new URL('/gcal/return', config.publicUrl)
         : new URL(`http://127.0.0.1:${String(back.port)}/callback`);
     home.searchParams.set('state', back.state);
+    home.searchParams.set('service', back.service);
     const code = c.req.query('code');
     if (c.req.query('error') !== undefined || code === undefined) {
       home.searchParams.set('error', 'denied');
@@ -154,8 +177,8 @@ export function gcalRoutes(deps: DepsUsed, fetcher: typeof fetch = fetch): Hono<
       home.searchParams.set('error', 'failed');
       return c.redirect(home.toString(), 302);
     }
-    // Google lets people untick what was asked for; without events there is nothing to sync.
-    if (!scope.split(' ').includes(GCAL_SCOPES[0])) {
+    // Google lets people untick what was asked for; without the first one there is nothing to do.
+    if (!scope.split(' ').includes(REQUIRED[back.service])) {
       home.searchParams.set('error', 'scope');
       return c.redirect(home.toString(), 302);
     }

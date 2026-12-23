@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
 import type { Config } from '../config.js';
 import { ApiError, rateLimiter, type Env } from '../http.js';
-import { gcalRoutes, GCAL_SCOPES } from './gcalLink.js';
+import { gcalRoutes, GCAL_SCOPES, GMAIL_SCOPES } from './gcalLink.js';
 
 const STATE = 'state_abcdefgh';
 
@@ -59,6 +59,37 @@ describe('linking Google Calendar', () => {
     expect(to.searchParams.get('prompt')).toBe('consent');
     // Nothing secret is in the address.
     expect(to.toString()).not.toContain('csecret');
+  });
+
+  it('asks only to read mail for Gmail, and says which service the way back is for', async () => {
+    const t = build({
+      reply: () =>
+        Response.json({
+          access_token: 'at',
+          refresh_token: 'rt-refresh-token',
+          scope: GMAIL_SCOPES.join(' '),
+        }),
+    });
+    const r = await t.app.request(`/v1/gcal/start?port=40123&state=${STATE}&service=gmail`);
+    const to = new URL(r.headers.get('location') ?? '');
+    expect(to.searchParams.get('scope')).toBe('https://www.googleapis.com/auth/gmail.readonly');
+    const back = await t.app.request(
+      `/v1/gcal/callback?code=abc&state=${encodeURIComponent(to.searchParams.get('state') ?? '')}`,
+    );
+    const home = new URL(back.headers.get('location') ?? '');
+    expect(home.searchParams.get('service')).toBe('gmail');
+    expect(home.searchParams.get('ticket')?.length).toBeGreaterThan(20);
+    // The calendar permission is not enough for a mail link, nor the other way round.
+    const wrong = build();
+    const s2 = await wrong.app.request(`/v1/gcal/start?port=40123&state=${STATE}&service=gmail`);
+    const state = new URL(s2.headers.get('location') ?? '').searchParams.get('state') ?? '';
+    const refused = await wrong.app.request(
+      `/v1/gcal/callback?code=abc&state=${encodeURIComponent(state)}`,
+    );
+    expect(new URL(refused.headers.get('location') ?? '').searchParams.get('error')).toBe('scope');
+    expect(
+      (await t.app.request(`/v1/gcal/start?port=40123&state=${STATE}&service=drive`)).status,
+    ).toBe(400);
   });
 
   it('refuses a bad port, a bad state, and a server without Google set up', async () => {

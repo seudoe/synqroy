@@ -247,6 +247,38 @@ export function createApiClient(options: ClientOptions) {
     await json(anything, method, path, body);
   };
 
+  /**
+   * Reads text or an image into the given shape. With `onWorking`, the server is asked to say so
+   * every few seconds while a slow model is still reading.
+   */
+  const read = async (
+    path: string,
+    body: { text: string; image?: string; schema: unknown },
+    signal: AbortSignal,
+    onWorking?: () => void,
+  ): Promise<AiAnswer> => {
+    const response = await request(
+      'POST',
+      path,
+      body,
+      true,
+      signal,
+      onWorking === undefined ? {} : { accept: 'application/x-ndjson' },
+    );
+    if (
+      onWorking !== undefined &&
+      response.body !== null &&
+      response.headers.get('content-type')?.includes('application/x-ndjson') === true
+    ) {
+      return await extractLines(response.body, onWorking);
+    }
+    const parsed = AiAnswer.safeParse(await response.json().catch(() => undefined));
+    if (!parsed.success) {
+      throw new ApiError(502, 'AI_BAD_ANSWER', 'The server sent something unexpected.');
+    }
+    return parsed.data;
+  };
+
   const extensionPath = (id: string): string => `/v1/market/extensions/${encodeURIComponent(id)}`;
 
   return {
@@ -467,32 +499,17 @@ export function createApiClient(options: ClientOptions) {
      * Reads text or an image into the given shape. With `onWorking`, the server is asked to say
      * so every few seconds while a slow model is still reading.
      */
-    aiExtract: async (
+    aiExtract: (
       body: { text: string; image?: string; schema: unknown },
       signal: AbortSignal,
       onWorking?: () => void,
-    ): Promise<AiAnswer> => {
-      const response = await request(
-        'POST',
-        '/v1/ai/extract',
-        body,
-        true,
-        signal,
-        onWorking === undefined ? {} : { accept: 'application/x-ndjson' },
-      );
-      if (
-        onWorking !== undefined &&
-        response.body !== null &&
-        response.headers.get('content-type')?.includes('application/x-ndjson') === true
-      ) {
-        return await extractLines(response.body, onWorking);
-      }
-      const parsed = AiAnswer.safeParse(await response.json().catch(() => undefined));
-      if (!parsed.success) {
-        throw new ApiError(502, 'AI_BAD_ANSWER', 'The server sent something unexpected.');
-      }
-      return parsed.data;
-    },
+    ): Promise<AiAnswer> => read('/v1/ai/extract', body, signal, onWorking),
+    /** Reads one email into the same shape, with an allowance of its own. */
+    aiMail: (
+      body: { text: string; schema: unknown },
+      signal: AbortSignal,
+      onWorking?: () => void,
+    ): Promise<AiAnswer> => read('/v1/ai/mail', body, signal, onWorking),
     aiComplete: (body: { extensionId: string; prompt: string; schema?: unknown }) =>
       json(AiAnswer, 'POST', '/v1/ai/complete', body),
   };
