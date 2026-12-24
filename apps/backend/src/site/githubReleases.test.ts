@@ -60,6 +60,7 @@ describe('installers from GitHub releases', () => {
       'href="https://github.com/o/r/releases/download/v0.6.3/Synqroy-0.6.3-win-x64.exe"',
     );
     expect(page).not.toContain('NaN');
+    expect(page).toContain('Installer (.exe) · v0.6.3');
   });
 
   it('keeps what GitHub says when it does answer', async () => {

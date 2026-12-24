@@ -70,6 +70,9 @@ export function listReleases(dir: string): ReleaseFile[] {
     .sort((a, b) => b.modified - a.modified);
 }
 
+/** The version in an installer's name, such as 0.6.3 in Synqroy-0.6.3-win-x64.exe. */
+const versionOf = (name: string): string | null => /(\d+\.\d+\.\d+)/.exec(name)?.[1] ?? null;
+
 const size = (bytes: number): string => `${(bytes / 1_048_576).toFixed(1)} MB`;
 
 export const downloadPage = (releases: readonly ReleaseFile[]): Part => {
@@ -83,7 +86,7 @@ export const downloadPage = (releases: readonly ReleaseFile[]): Part => {
           class="btn primary"
           href="${file.url ?? `/download/${encodeURIComponent(file.name)}`}"
           download
-          >${file.bytes > 0 ? `${label} · ${size(file.bytes)}` : label}</a
+          >${[label, versionOf(file.name) === null ? null : `v${versionOf(file.name) ?? ''}`, file.bytes > 0 ? size(file.bytes) : null].filter((x) => x !== null).join(' · ')}</a
         >`;
   };
   return sitePage({
