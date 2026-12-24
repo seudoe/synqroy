@@ -84,7 +84,7 @@ const Listing = z.object({
   reviews: z.number(),
   updatedAt: z.number(),
   /** What the listed version needs of the app; absent from servers that do not say. */
-  engines: z.object({ synqroy: z.string(), api: z.string() }).optional(),
+  engines: z.object({ synqroy: z.string(), api: z.string() }).optional().catch(undefined),
 });
 export type MarketListing = z.infer<typeof Listing>;
 

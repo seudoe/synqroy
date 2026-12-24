@@ -901,6 +901,7 @@ export const contract = {
     syncNow: method({ params: z.object({}), result: z.object({}), errors: [] }),
     issues: method({ params: z.object({}), result: entity<SyncProblems>(), errors: [] }),
     dismiss: method({ params: z.object({ id }), result: z.object({}), errors: [] }),
+    dismissAll: method({ params: z.object({}), result: z.object({}), errors: [] }),
     devices: method({ params: z.object({}), result: entity<AccountDevices>(), errors: [] }),
     extensions: method({
       params: z.object({}),

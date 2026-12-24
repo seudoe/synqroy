@@ -52,7 +52,8 @@ export interface Listing {
   readonly rating: number | null;
   readonly reviews: number;
   readonly updatedAt: number;
-  readonly engines: { readonly synqroy: string; readonly api: string };
+  /** Absent when a published manifest does not say both. */
+  readonly engines?: { readonly synqroy: string; readonly api: string };
 }
 
 export interface Review {
@@ -74,6 +75,15 @@ export interface Update {
 
 const refuse = (message: string): ApiError => new ApiError(400, 'VALIDATION', message);
 const missing = (): ApiError => new ApiError(404, 'NOT_FOUND', 'No such extension or version.');
+
+/** Both fields, or nothing: an older package may lack one, and that must not break the list. */
+const enginesOf = (e: {
+  synqroy?: string | undefined;
+  api?: string | undefined;
+}): { engines?: { synqroy: string; api: string } } =>
+  typeof e.synqroy === 'string' && typeof e.api === 'string'
+    ? { engines: { synqroy: e.synqroy, api: e.api } }
+    : {};
 
 const versionOf = (r: Row): Version => ({
   id: String(r.ext_id),
@@ -149,7 +159,7 @@ export async function marketStore(db: Db, blobs: Blobs, now: () => number) {
     rating: stars.n === 0 ? null : Math.round(stars.average * 10) / 10,
     reviews: stars.n,
     updatedAt: v.uploadedAt,
-    engines: { synqroy: v.manifest.engines.synqroy, api: v.manifest.engines.api },
+    ...enginesOf(v.manifest.engines),
   });
 
   /** Every extension that has something to install, with its numbers: a few queries in all. */

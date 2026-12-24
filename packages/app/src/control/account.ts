@@ -440,6 +440,12 @@ export class AccountController {
     this.changed();
   }
 
+  async dismissAll(): Promise<void> {
+    await this.op('dismissAll');
+    await this.refreshStatus();
+    this.changed();
+  }
+
   devices(): Promise<AccountDevices> {
     return this.client().devices();
   }

@@ -327,7 +327,10 @@ export class SyncData {
       for (const op of this.pending(100_000)) {
         for (const w of mergeOp(this.view, op).writes) this.write(w, changed);
       }
+      const gone = this.dismissed();
       for (const c of page.conflicts) {
+        // One that was dismissed comes back with every full pull (a new sign-in, a restart from zero).
+        if (gone.has(c.id)) continue;
         this.db.run(
           `INSERT OR IGNORE INTO sync_conflicts(id, type, key, field, kept, lost, created_at)
            VALUES (?,?,?,?,?,?,?)`,
@@ -487,9 +490,31 @@ export class SyncData {
     }));
   }
 
+  /** Ids of conflicts the person dismissed; kept so a later full pull does not bring them back. */
+  private dismissed(): Set<string> {
+    try {
+      return new Set(JSON.parse(this.meta('sync_dismissed') ?? '[]') as string[]);
+    } catch {
+      return new Set();
+    }
+  }
+
+  private remember(ids: readonly string[]): void {
+    if (ids.length === 0) return;
+    const all = [...this.dismissed(), ...ids].slice(-5000);
+    this.setMeta('sync_dismissed', JSON.stringify(all));
+  }
+
   dismiss(id: string): void {
+    this.remember([id]);
     this.db.run('DELETE FROM sync_conflicts WHERE id = ?', [id]);
     this.db.run('DELETE FROM sync_problems WHERE op_id = ?', [id]);
+  }
+
+  dismissAll(): void {
+    this.remember(this.db.all('SELECT id FROM sync_conflicts').map((r) => String(r.id)));
+    this.db.run('DELETE FROM sync_conflicts');
+    this.db.run('DELETE FROM sync_problems');
   }
 }
 
@@ -535,6 +560,9 @@ export function syncOp(sync: SyncData, op: string, args: unknown): unknown {
       return sync.problems();
     case 'dismiss':
       sync.dismiss((a as { id: string }).id);
+      return {};
+    case 'dismissAll':
+      sync.dismissAll();
       return {};
     default:
       throw new Error(`Unknown sync operation ${op}`);

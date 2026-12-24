@@ -344,6 +344,7 @@
   "account.elsewhere": "Installed on your other devices",
   "account.elsewhereLine": "{name} {version}",
   "account.dismiss": "Dismiss",
+  "account.dismissAll": "Dismiss all",
   "account.devices": "Devices",
   "account.thisDevice": "this device",
   "account.lastSeen": "last seen {at}",

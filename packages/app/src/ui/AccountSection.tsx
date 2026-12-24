@@ -117,7 +117,19 @@ function Issues({ account }: { readonly account: AccountState }): ReactNode {
   return (
     <>
       {issues.conflicts.length > 0 && (
-        <h3 style={{ fontSize: 13, margin: 0 }}>{t('account.conflicts')}</h3>
+        <div style={{ ...row, justifyContent: 'space-between' }}>
+          <h3 style={{ fontSize: 13, margin: 0 }}>{t('account.conflicts')}</h3>
+          <Button
+            onPress={() => {
+              void attempt(async () => {
+                await unwrap(api.account.dismissAll({}));
+                load();
+              });
+            }}
+          >
+            {t('account.dismissAll')}
+          </Button>
+        </div>
       )}
       {issues.conflicts.map((c) => (
         <div key={c.id} style={{ ...row, justifyContent: 'space-between' }}>

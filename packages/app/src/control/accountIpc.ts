@@ -42,6 +42,9 @@ async function answer(
     case 'account.dismiss':
       await account.dismiss(p.id);
       return {};
+    case 'account.dismissAll':
+      await account.dismissAll();
+      return {};
     case 'account.devices':
       return account.devices();
     case 'account.extensions':
