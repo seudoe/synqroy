@@ -256,6 +256,36 @@ describe('changing a place', () => {
     );
   });
 
+  it('gives a place folder made without a colour one of its own, once', () => {
+    set([ev('a')], { place: 'cf' });
+    const own = () => dirs().filter((d) => d.parentId !== null && d.name === 'Codeforces');
+    expect(own()[0]?.color).toBeDefined();
+    // As a folder made before the colour existed: nothing of its own, so it looks like its parent.
+    svc.db.run(
+      "UPDATE directories SET json = json_remove(json, '$.color') WHERE name = 'Codeforces'",
+    );
+    expect(own()[0]?.color).toBeUndefined();
+    set([ev('a')], { place: 'cf' });
+    const chosen = own()[0]?.color;
+    expect(chosen).toBeDefined();
+    set([ev('a')], { place: 'cf' });
+    expect(own()[0]?.color).toBe(chosen);
+  });
+
+  it('moves an event whose folder is in the Trash to where its place is now', () => {
+    set([ev('a')], { place: 'cf' });
+    const before = String(mine()[0]?.directoryId);
+    // As a folder trashed on another device while its events stayed.
+    svc.db.run(
+      "UPDATE directories SET deleted_at = '2026-12-10T00:00:00Z', json = json_set(json, '$.deletedAt', '2026-12-10T00:00:00Z') WHERE id = ?",
+      [before],
+    );
+    set([ev('a')], { place: 'cf' });
+    const after = String(mine()[0]?.directoryId);
+    expect(after).not.toBe(before);
+    expect(pathOf(after)).toBe('Contests/Codeforces');
+  });
+
   it('keeps two extensions apart', () => {
     install(OTHER, MANIFEST, 'Other');
     set([ev('a')], { place: 'cf' });

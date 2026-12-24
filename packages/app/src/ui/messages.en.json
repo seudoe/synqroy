@@ -165,6 +165,7 @@
   "centre.open": "Open",
   "status.notifications": "Notifications",
   "cmd.catData": "Data",
+  "cmd.reload": "Reload window",
   "cmd.exportJson": "Export everything as a Synqroy file",
   "cmd.exportIcs": "Export everything as an iCalendar (.ics) file",
   "cmd.importFile": "Import from a Synqroy file",

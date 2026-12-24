@@ -132,6 +132,16 @@ const ALL: readonly Command[] = [
     },
   },
   {
+    id: 'app.reload',
+    label: t('cmd.reload'),
+    category: t('cmd.catData'),
+    shortcut: 'Mod+Shift+R',
+    // Draws everything again from what is stored; a change made elsewhere shows up.
+    run: (): void => {
+      window.location.reload();
+    },
+  },
+  {
     id: 'data.exportJson',
     label: t('cmd.exportJson'),
     category: t('cmd.catData'),

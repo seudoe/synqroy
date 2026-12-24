@@ -191,11 +191,30 @@ export function chosenPlace(db: Db, extId: string, place: string): string | null
   return liveDir(db, v)?.id; // a folder that is gone counts as no choice
 }
 
+/**
+ * A place that asks for an automatic colour gets one if its folder has none of its own (a folder
+ * made before this existed looks like its parent). One that already has a colour is never touched.
+ */
+function withColor(c: PlaceContext, def: PlaceDef, dir: Directory): ExtResult<string> {
+  if (def.autoColor && dir.color === undefined) {
+    const owner: Principal = { type: 'user', id: c.userId };
+    const op = builderFor(c, owner).patchDirectory(dir, {
+      ...dir,
+      color: newFolderColor(c.deps.db),
+    });
+    if (op !== undefined) {
+      const r = applyOperations(c.deps, owner, [op], { origin: 'system' });
+      if (!r.ok) return err(r.error as ExtError);
+    }
+  }
+  return ok(dir.id);
+}
+
 /** Where the place goes by default: its path inside the extension's own folder, made if missing. */
 function defaultPlaceDir(c: PlaceContext, def: PlaceDef): ExtResult<string> {
   const { db } = c.deps;
   const remembered = liveDir(db, rememberedFolder(db, placeDirKey(c.extId, def.id)));
-  if (remembered !== undefined) return ok(remembered.id);
+  if (remembered !== undefined) return withColor(c, def, remembered);
 
   // A folder this extension made for the same name before places existed is taken as it is,
   // moved to where it belongs, so nothing is left at the top level and nothing is made twice.
@@ -223,7 +242,7 @@ function defaultPlaceDir(c: PlaceContext, def: PlaceDef): ExtResult<string> {
       placeDirKey(c.extId, def.id),
       old.id,
     ]);
-    return ok(old.id);
+    return withColor(c, def, old);
   }
 
   let parent: string | null = c.mountDirectoryId;
@@ -369,7 +388,15 @@ export function setProvided(
   }
 
   const saved = rememberedFolder(deps.db, folderKey(c.extId, collection));
+  const alive = new Set(listDirectories(deps.db).map((d) => String(d.id)));
   let folderId = listDirectories(deps.db).find((d) => d.id === saved)?.id as string | undefined;
+  // An event whose folder is in the Trash (or gone) would be on the calendar with no folder to
+  // show it in; it is moved to where its folder is now.
+  const orphaned = (it: Item | undefined): boolean =>
+    it !== undefined &&
+    it.deletedAt === undefined &&
+    it.directoryId !== null &&
+    !alive.has(String(it.directoryId));
   // Events from before the extension asked for a folder move into it, once.
   const first = saved === undefined;
   if (
@@ -377,7 +404,7 @@ export function setProvided(
     folderId === undefined &&
     wanted.size > 0 &&
     (first ||
-      [...wanted.keys()].some((key) => !existing.has(key)) ||
+      [...wanted.keys()].some((key) => !existing.has(key) || orphaned(existing.get(key))) ||
       // Brought back from the Trash into a folder that is gone too.
       (bringBack && [...wanted.keys()].some((key) => existing.get(key)?.deletedAt !== undefined)))
   ) {
@@ -481,16 +508,22 @@ export function setProvided(
     // Brought back from the Trash it returns to where its place is now; an event of a place that
     // the person moved by hand stays where they put it.
     const target = dest !== undefined ? dest : folderId;
-    const home = broughtBack
-      ? target !== undefined && (base.directoryId as string | null) !== target
-      : dest === undefined &&
-        first &&
-        folderId !== undefined &&
-        base.directoryId === c.mountDirectoryId;
+    const lost = orphaned(base) && (target ?? c.mountDirectoryId) !== base.directoryId;
+    const home = lost
+      ? true
+      : broughtBack
+        ? target !== undefined && (base.directoryId as string | null) !== target
+        : dest === undefined &&
+          first &&
+          folderId !== undefined &&
+          base.directoryId === c.mountDirectoryId;
     if (home) {
       const revision = base.revision + (patch === undefined ? 0 : 1);
       ops.push(
-        b.moveItem({ ...(next as unknown as Item), revision }, target as DirectoryId | null),
+        b.moveItem(
+          { ...(next as unknown as Item), revision },
+          (target ?? c.mountDirectoryId) as DirectoryId | null,
+        ),
       );
     }
     if (patch !== undefined || restored) result.updated++;
