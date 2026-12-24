@@ -4,7 +4,7 @@
  */
 import { z } from 'zod';
 import { CAPABILITIES, type Capability } from './capabilities.js';
-import { isValidRange, parseSemVer } from './version.js';
+import { isValidRange, parseSemVer, satisfies } from './version.js';
 
 export const EXTENSION_ID = /^[a-z][a-z0-9-]{1,38}\.[a-z][a-z0-9-]{1,38}$/;
 
@@ -18,6 +18,7 @@ export const MANIFEST_LIMITS = {
   itemFields: 20,
   jobs: 20,
   authProviders: 5,
+  places: 20,
   origins: 20,
   transmits: 40,
   activationEvents: 50,
@@ -130,6 +131,27 @@ const ItemFieldSchema = z
 const MountSchema = z
   .object({ displayName: text(60), defaultParent: z.string().max(200).optional() })
   .strict();
+/**
+ * A place events can be created in. The extension names the place on each event and says where it
+ * goes by default; the person can send it somewhere else in Settings.
+ */
+const PlaceSchema = z
+  .object({
+    id: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, 'Use lowercase letters, digits and "-"'),
+    title: text(60),
+    /** Where it goes inside the extension's own folder, e.g. `Codeforces` or `Contests/Codeforces`. */
+    path: z
+      .string()
+      .max(200)
+      .refine(
+        (p) => p.split('/').every((s) => s.trim().length > 0 && s.trim().length <= 80),
+        'Use folder names separated by "/"',
+      )
+      .optional(),
+    /** A folder made for this place gets a colour far from the ones already in the calendar. */
+    color: z.literal('auto').optional(),
+  })
+  .strict();
 const JobSchema = z
   .object({
     id: localId,
@@ -237,6 +259,7 @@ export const ManifestSchema = z
         keybindings: z.array(KeybindingSchema).max(MANIFEST_LIMITS.keybindings).default([]),
         itemFields: z.array(ItemFieldSchema).max(MANIFEST_LIMITS.itemFields).default([]),
         mount: MountSchema.optional(),
+        places: z.array(PlaceSchema).max(MANIFEST_LIMITS.places).default([]),
         jobs: z.array(JobSchema).max(MANIFEST_LIMITS.jobs).default([]),
         authProviders: z.array(AuthProviderSchema).max(MANIFEST_LIMITS.authProviders).default([]),
       })
@@ -248,6 +271,7 @@ export const ManifestSchema = z
         statusBar: [],
         keybindings: [],
         itemFields: [],
+        places: [],
         jobs: [],
         authProviders: [],
       }),
@@ -558,6 +582,25 @@ function crossChecks(m: Manifest, opts: ValidateOptions): ManifestIssue[] {
     add('warning', '/enabledApiProposals', 'Proposed APIs only work in development installs');
   }
   if (m.engines.api.length === 0) add('error', '/engines/api', 'Missing engines.api');
+  // places
+  const placeIds = new Set<string>();
+  m.contributes.places.forEach((p, i) => {
+    if (placeIds.has(p.id))
+      add('error', `/contributes/places/${String(i)}/id`, `Two places are called "${p.id}"`);
+    placeIds.add(p.id);
+  });
+  if (m.contributes.places.length > 0) {
+    if (satisfies('1.0.0', m.engines.api)) {
+      add(
+        'error',
+        '/engines/api',
+        'Places need extension API 1.1.0 or newer: use "^1.1.0" so older apps say so plainly',
+      );
+    }
+    if (!declared.has('items.provide')) {
+      add('warning', '/capabilities/required', 'Places are declared but "items.provide" is not');
+    }
+  }
   return out;
 }
 

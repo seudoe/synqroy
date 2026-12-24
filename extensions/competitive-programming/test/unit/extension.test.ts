@@ -98,14 +98,23 @@ describe('competitive programming', () => {
     expect(t.mock.host.items.list().every((i) => i.locked === true)).toBe(true);
   });
 
-  it('asks for each site folder to get a colour of its own', async () => {
+  it('gives each site its own place, inside the extension folder', async () => {
     const t = host();
     await t.sync();
     const asked = t.mock.host.rpcLog.filter((c) => c.method === 'provided.set');
     expect(asked.length).toBeGreaterThanOrEqual(4);
-    expect(asked.every((c) => (c.params as { folderColor?: string }).folderColor === 'auto')).toBe(
-      true,
-    );
+    expect(
+      asked.every(
+        (c) =>
+          (c.params as { place?: string }).place ===
+          (c.params as { collection: string }).collection,
+      ),
+    ).toBe(true);
+    // The four sites' folders are inside the extension's own folder, not at the top level.
+    const paths = t.mock.host.directories.list().map((d) => d.path);
+    for (const site of ['Codeforces', 'CodeChef', 'AtCoder', 'LeetCode']) {
+      expect(paths.some((p) => p.endsWith(`/ ${site}`) || p.endsWith(`/${site}`))).toBe(true);
+    }
   });
 
   it('switches sites and sorts off and on', async () => {

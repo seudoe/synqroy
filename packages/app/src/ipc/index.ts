@@ -8,6 +8,8 @@ export {
   type DevRequest,
   type ExtensionInfoDto,
   type ExtensionPromptDto,
+  type ExtensionPlaceDto,
+  type ExtensionPlacesDto,
   type ExtensionSettingsDto,
   type ExtensionUiDto,
   type ExtensionUiEvent,

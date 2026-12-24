@@ -9,6 +9,7 @@ import { api, unwrap } from './api.js';
 import { attempt, notify } from './actions.js';
 import { useExtensionLogos } from './extensionLogos.js';
 import { KEY, refresh } from './ExtensionsView.js';
+import { incompatibility } from '../extensions/compat.js';
 import { pickPackage } from './installFlow.js';
 import { t } from './i18n.js';
 import { openPage } from './layoutActions.js';
@@ -250,6 +251,9 @@ export function ExtensionsSidebar(): ReactNode {
                   <span style={faint}>
                     {t('ext.byInstalls', { publisher: x.publisher, count: x.installs })}
                   </span>
+                  {incompatibility(x.engines) !== null && (
+                    <span style={faint}>{t('ext.needsNewer')}</span>
+                  )}
                 </button>
               </li>
             ))}

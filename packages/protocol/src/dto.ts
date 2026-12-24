@@ -44,6 +44,11 @@ export const ProvidedEventSchema = base
   .required({ title: true, temporal: true })
   .extend({
     id: z.string().min(1).max(512),
+    /** One of the places listed in the manifest: where the person wants these events to go. */
+    place: z
+      .string()
+      .regex(/^[a-z][a-z0-9-]{0,39}$/)
+      .optional(),
     /** Ticks or unticks the event in Directories; absent leaves the box as it is. */
     checked: z.boolean().optional(),
   })

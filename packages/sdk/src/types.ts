@@ -90,6 +90,8 @@ export interface ProvidedEvent {
   /** Default `free`. */
   availability?: Availability;
   tags?: string[];
+  /** One of the places in your manifest's `contributes.places`: where the person wants it to go. */
+  place?: string;
   /** Used when the event first appears. After that the colour is the person's. */
   color?: string;
   /**

@@ -169,6 +169,48 @@ describe('manifest', () => {
   });
 });
 
+describe('places', () => {
+  const places = [
+    { id: 'codeforces', title: 'Codeforces', color: 'auto' },
+    { id: 'notes', title: 'Notes', path: 'Work/Notes' },
+  ];
+  const modern = (extra: Record<string, unknown> = {}): unknown =>
+    with_({
+      engines: { synqroy: '^1.0.0', api: '^1.1.0' },
+      capabilities: { required: ['items.provide', 'network'], optional: [] },
+      contributes: { places, ...extra },
+    });
+
+  it('accepts places with a default path and an automatic colour', () => {
+    expect(errorsOf(modern())).toEqual([]);
+    const r = validateManifest(modern());
+    expect(r.ok && r.value.contributes.places.map((p) => p.id)).toEqual(['codeforces', 'notes']);
+  });
+
+  it('wants the extension API that has them, so older apps say so plainly', () => {
+    const bad = with_({
+      capabilities: { required: ['items.provide', 'network'], optional: [] },
+      contributes: { places },
+    });
+    expect(errorsOf(bad).join(' ')).toMatch(/1\.1\.0/);
+  });
+
+  it('refuses a repeated id, a bad id and an empty path segment', () => {
+    expect(
+      errorsOf(modern({ places: [places[0], { id: 'codeforces', title: 'Again' }] })).join(' '),
+    ).toMatch(/Two places/);
+    expect(errorsOf(modern({ places: [{ id: 'Bad Id', title: 'x' }] })).length).toBeGreaterThan(0);
+    expect(
+      errorsOf(modern({ places: [{ id: 'a', title: 'A', path: 'x//y' }] })).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it('keeps manifests without places as they were', () => {
+    const r = validateManifest(base);
+    expect(r.ok && r.value.contributes.places).toEqual([]);
+  });
+});
+
 describe('shared data', () => {
   const at = (url: string) => ({
     ...base,

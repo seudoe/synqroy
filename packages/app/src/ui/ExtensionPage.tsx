@@ -19,6 +19,7 @@ import { attempt, notify } from './actions.js';
 import { useExtensionLogos } from './extensionLogos.js';
 import { Reviews } from './ExploreView.js';
 import { ExtensionSettings } from './extensionUi.js';
+import { incompatibility } from '../extensions/compat.js';
 import { KEY, PermissionsPanel, refresh, UninstallButton } from './ExtensionsView.js';
 import { t } from './i18n.js';
 import { askConsent } from './installFlow.js';
@@ -76,6 +77,7 @@ function Actions(props: {
     return detail === undefined ? null : (
       <div style={row}>
         <Button
+          isDisabled={incompatibility(detail.engines) !== null}
           onPress={() => {
             get(detail.id);
           }}
@@ -90,6 +92,7 @@ function Actions(props: {
     <div style={row}>
       {detail !== undefined && detail.version !== ext.version && (
         <Button
+          isDisabled={incompatibility(detail.engines) !== null}
           onPress={() => {
             get(ext.id);
           }}
@@ -99,6 +102,7 @@ function Actions(props: {
       )}
       <Button
         variant="secondary"
+        isDisabled={!on && ext.incompatible !== null}
         onPress={() => {
           act(() => unwrap(api.extensions.setEnabled({ id: ext.id, enabled: !on })));
         }}
@@ -390,6 +394,15 @@ export function ExtensionPage({ id }: { readonly id: string }): ReactNode {
       </header>
       {revoked !== undefined && (
         <InlineMessage tone="danger">{t('store.revoked', { reason: revoked })}</InlineMessage>
+      )}
+      {(ext?.incompatible ?? incompatibility(detail?.engines)) !== null && (
+        <InlineMessage tone="warning">
+          {t(
+            (ext?.incompatible ?? incompatibility(detail?.engines)) === 'older-extension'
+              ? 'ext.tooOld'
+              : 'ext.needsNewerLong',
+          )}
+        </InlineMessage>
       )}
       {waiting !== undefined && (
         <InlineMessage tone="warning">{t('store.waiting', { version: waiting })}</InlineMessage>

@@ -1891,3 +1891,34 @@ device), so the first sync read every event as new and imported it again, and se
 
 **Left.** Not tried against a real reinstall. Copies that were already sent to Google as duplicates stay there until the
 clean-up removes the local extra, which then removes it from Google on the next check.
+
+## Places: the person chooses where an extension's events go (2026-12-24)
+
+**Idea.** Competitive Programming's site folders (Codeforces, CodeChef, AtCoder, LeetCode) landed at the top level
+whenever its own folder was missing, and nobody could move them without the extension making them again. Extensions now
+list _places_ in the manifest and name one on each event; the person picks the folder for each place in Settings.
+
+**Built.**
+
+- Manifest `contributes.places` (id, title, default `path` inside the extension's folder, `color: 'auto'`) and a
+  `place` on each provided event or on the `provided.set` call. Needs API 1.1.0 (`engines.api` `^1.1.0`).
+- The host makes the default path under the extension's folder, remembers it (so renames never make a second one),
+  adopts a folder an older version made and moves it inside, and makes the extension's own folder again instead of
+  falling back to the top level. A chosen folder that was deleted falls back to the default.
+- Settings has a new **Extensions** section: each place, its folder, how many events are there, a folder picker, "Back to
+  default", and a confirm step with "Move the N events already there" and "Move only the events created by this
+  extension". Both apps use the same data layer.
+- Competitive Programming 1.5.0 uses places (`engines.api` `^1.1.0`). Unstop and Cycle make folders per item or one
+  folder, so they are unchanged.
+- Version checks: the API and the platform compatibility are both 1.1.0. Installed extensions that no longer fit are
+  switched off at start (not development copies) and cannot be turned on; the marketplace listing carries `engines`, so
+  Explore rows say "Needs a newer Synqroy" and Install is disabled on the extension page.
+
+**Errors and fixes.** `db.get(...)?.value` came back empty for a `meta` row that existed, so the remembered folder was
+missed; the shared `rememberedFolder` helper (which reads with `all`) is used instead. Lint: a non-null assertion, a
+redundant `'default'` union member, a setState inside an effect (now set where the choice is made) and a literal `·`
+(now one message).
+
+**Left.** Not tried in the running apps. An app older than this one (API 1.0.0) refuses a manifest with `places` as an
+unknown field before it reaches the version message, so it shows a manifest error, not "needs a newer Synqroy"; that
+cannot be changed for apps already installed. Unstop's per-item folders could use places later.

@@ -60,7 +60,7 @@ type State = Awaited<ReturnType<typeof read>>;
 /** What each site was last given, so that a redraw which changes nothing asks the app nothing. */
 const given = new WeakMap<ExtensionContext, Map<Site, string>>();
 
-/** Each site's contests have their own folder. An app too old to know folders gets none. */
+/** Each site's contests go to its own place; where that is, the person decides in Settings. */
 async function provide(ctx: ExtensionContext, site: Site, events: ProvidedEvent[]) {
   const last = given.get(ctx) ?? new Map<Site, string>();
   given.set(ctx, last);
@@ -74,23 +74,9 @@ async function provide(ctx: ExtensionContext, site: Site, events: ProvidedEvent[
 async function set(ctx: ExtensionContext, site: Site, events: ProvidedEvent[]) {
   // An empty answer is only ever sent on purpose.
   const options = { allowEmpty: true };
-  const plain = events.map(({ checked: _checked, ...event }) => event);
-  // An older app refuses what it does not know, so say less until it accepts.
-  const folder = NAMES[site];
-  const attempts = [
-    // Each site's folder gets a colour of its own, far from the others in the calendar.
-    () => ctx.api.provided.set(site, events, { ...options, folder, folderColor: 'auto' }),
-    () => ctx.api.provided.set(site, events, { ...options, folder }),
-    () => ctx.api.provided.set(site, plain, { ...options, folder }),
-  ];
-  for (const attempt of attempts) {
-    try {
-      return await attempt();
-    } catch (error) {
-      if (!String(error).includes('Unrecognized key')) throw error;
-    }
-  }
-  return ctx.api.provided.set(site, plain, options);
+  // The places are listed in the manifest (each with a colour of its own, far from the others), and
+  // an app too old to know them refuses to install this version.
+  return ctx.api.provided.set(site, events, { ...options, place: site });
 }
 
 /** Puts on the calendar what the last download and your choices add up to. No network. */

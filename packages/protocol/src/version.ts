@@ -1,5 +1,5 @@
 /** The extension API version (SemVer). Minor = additive, major = breaking (prompt 06 §3.6). */
-export const API_VERSION = '1.0.0';
+export const API_VERSION = '1.1.0';
 
 /** Majors the host speaks: the current one and the previous one through `compat/` adapters. */
 export const SUPPORTED_MAJORS: readonly number[] = [1];

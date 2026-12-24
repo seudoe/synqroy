@@ -126,6 +126,11 @@ export const METHODS = {
         folder: z.string().trim().min(1).max(80).optional(),
         /** `'auto'`: a folder made now gets a colour far from the ones already in the calendar. */
         folderColor: z.literal('auto').optional(),
+        /** The place (from the manifest) every event of this call goes to, unless it names its own. */
+        place: z
+          .string()
+          .regex(/^[a-z][a-z0-9-]{0,39}$/)
+          .optional(),
         /** Events the person put in the Trash come back (into their folder), on their request. */
         bringBack: z.boolean().optional(),
       })

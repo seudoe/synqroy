@@ -206,6 +206,8 @@ export interface ExtensionInfoDto {
   readonly description: string;
   readonly status: 'active' | 'disabled' | 'quarantined' | 'revoked';
   readonly dev: boolean;
+  /** Why it cannot run in this app (needs a newer one, or was made for an older one), if so. */
+  readonly incompatible: 'newer-app' | 'older-extension' | null;
   readonly runtime: 'running' | 'starting' | 'stopped' | 'crashed' | 'quarantined';
   readonly approved: readonly string[];
   readonly required: readonly string[];
@@ -230,6 +232,22 @@ export interface ExtensionInfoDto {
 export interface ExtensionSettingsDto {
   readonly properties: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
   readonly values: Readonly<Record<string, unknown>>;
+}
+
+/** One place of an extension: where its events go, as Settings shows it. */
+export interface ExtensionPlaceDto {
+  readonly id: string;
+  readonly title: string;
+  readonly isDefault: boolean;
+  readonly dirId: string | null;
+  readonly path: readonly string[];
+  readonly count: number;
+}
+
+export interface ExtensionPlacesDto {
+  readonly id: string;
+  readonly name: string;
+  readonly places: readonly ExtensionPlaceDto[];
 }
 
 export interface PendingInstallDto {
@@ -371,6 +389,20 @@ export const contract = {
       params: z.object({ id }),
       result: entity<ExtensionSettingsDto>(),
       errors: ['NOT_FOUND'],
+    }),
+    /** Every installed extension that lists places, with where each place goes now. */
+    places: method({ params: z.object({}), result: entity<ExtensionPlacesDto[]>(), errors: [] }),
+    /** Sends a place to a folder (`dirId`), the top level (`null`) or its default (`'default'`). */
+    setPlace: method({
+      params: z.object({
+        id,
+        place: z.string().min(1).max(40),
+        dirId: z.union([z.string().max(100), z.null()]),
+        move: z.boolean(),
+        onlyOwn: z.boolean(),
+      }),
+      result: z.object({ moved: z.number() }),
+      errors: ['NOT_FOUND', 'VALIDATION_FAILED'],
     }),
     setSetting: method({
       params: z.object({ id, key: z.string().min(1).max(100), value: z.unknown() }),

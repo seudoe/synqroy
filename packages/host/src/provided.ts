@@ -36,10 +36,42 @@ export interface ProvidedContext {
   readonly deviceId: DeviceId;
   readonly extId: string;
   readonly mountDirectoryId: string | null;
+  /** The places the manifest lists, by id. */
+  readonly places: ReadonlyMap<string, PlaceDef>;
   /** Whether the person trashed this item themselves; such an event stays away. */
   readonly trashedByExtension: (item: Item) => boolean;
   /** Re-checked inside the write transaction, so a revoked extension writes nothing. */
   readonly allowed: (db: Db) => boolean;
+}
+
+/** A place from the manifest: events name it, the person decides where it is. */
+export interface PlaceDef {
+  readonly id: string;
+  readonly title: string;
+  /** Folder names inside the extension's own folder, outermost first. */
+  readonly path: readonly string[];
+  readonly autoColor: boolean;
+}
+
+/** The places an installed manifest lists; anything malformed is skipped. */
+export function placesOf(manifest: unknown): Map<string, PlaceDef> {
+  const out = new Map<string, PlaceDef>();
+  const list = (manifest as { contributes?: { places?: unknown } } | null)?.contributes?.places;
+  if (!Array.isArray(list)) return out;
+  for (const p of list as { id?: unknown; title?: unknown; path?: unknown; color?: unknown }[]) {
+    if (typeof p.id !== 'string' || typeof p.title !== 'string') continue;
+    const path = (typeof p.path === 'string' ? p.path : p.title)
+      .split('/')
+      .map((s) => s.trim())
+      .filter((s) => s !== '');
+    out.set(p.id, {
+      id: p.id,
+      title: p.title,
+      path: path.length > 0 ? path : [p.title.trim()],
+      autoColor: p.color === 'auto',
+    });
+  }
+  return out;
 }
 
 /** When each extension last delivered its events, for "Updated 3 days ago". */
@@ -68,7 +100,7 @@ const folderKey = (extId: string, collection: string): string =>
 
 type FolderContext = Pick<ProvidedContext, 'deps' | 'deviceId' | 'extId'>;
 
-const rememberedFolder = (db: Db, key: string): string | undefined => {
+export const rememberedFolder = (db: Db, key: string): string | undefined => {
   const row = db.all('SELECT value FROM meta WHERE key = ?', [key])[0];
   return row === undefined ? undefined : String(row.value);
 };
@@ -92,9 +124,27 @@ function ensureFolder(
   name: string,
   autoColor = false,
 ): ExtResult<string> {
+  const made = findOrMakeChild(c, c.mountDirectoryId, name, autoColor);
+  if (!made.ok) return made;
+  c.deps.db.run('INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)', [
+    folderKey(c.extId, collection),
+    made.value,
+  ]);
+  return made;
+}
+
+/** The folder called `name` under `parent` (names match without regard to case), made if missing. */
+function findOrMakeChild(
+  c: FolderContext & { readonly userId: UserId },
+  parent: string | null,
+  name: string,
+  autoColor: boolean,
+): ExtResult<string> {
   const { db } = c.deps;
-  const parentId = c.mountDirectoryId as DirectoryId | null;
-  const there = listDirectories(db).find((d) => d.parentId === parentId && d.name === name);
+  const parentId = parent as DirectoryId | null;
+  const there = listDirectories(db).find(
+    (d) => d.parentId === parentId && d.name.toLowerCase() === name.toLowerCase(),
+  );
   let id: string | undefined = there?.id;
   if (id === undefined) {
     const owner: Principal = { type: 'user', id: c.userId };
@@ -119,11 +169,94 @@ function ensureFolder(
     if (!made.ok) return err(made.error as ExtError);
     id = String(dir.id);
   }
-  db.run('INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)', [
-    folderKey(c.extId, collection),
-    id,
-  ]);
   return ok(id);
+}
+
+const placeDestKey = (extId: string, place: string): string => `place_dest:${extId}:${place}`;
+const placeDirKey = (extId: string, place: string): string => `place_dir:${extId}:${place}`;
+
+type PlaceContext = FolderContext & {
+  readonly userId: UserId;
+  readonly mountDirectoryId: string | null;
+};
+
+const liveDir = (db: Db, id: string | undefined): Directory | undefined =>
+  id === undefined ? undefined : listDirectories(db).find((d) => d.id === id);
+
+/** What the person chose for a place: a folder, the top level (`null`), or nothing yet. */
+export function chosenPlace(db: Db, extId: string, place: string): string | null | undefined {
+  const v = rememberedFolder(db, placeDestKey(extId, place));
+  if (v === undefined) return undefined;
+  if (v === '') return null;
+  return liveDir(db, v)?.id; // a folder that is gone counts as no choice
+}
+
+/** Where the place goes by default: its path inside the extension's own folder, made if missing. */
+function defaultPlaceDir(c: PlaceContext, def: PlaceDef): ExtResult<string> {
+  const { db } = c.deps;
+  const remembered = liveDir(db, rememberedFolder(db, placeDirKey(c.extId, def.id)));
+  if (remembered !== undefined) return ok(remembered.id);
+
+  // A folder this extension made for the same name before places existed is taken as it is,
+  // moved to where it belongs, so nothing is left at the top level and nothing is made twice.
+  const old = liveDir(db, rememberedFolder(db, folderKey(c.extId, def.id)));
+  const parentOfLeaf = def.path.length === 1 ? c.mountDirectoryId : undefined;
+  if (old !== undefined && parentOfLeaf !== undefined) {
+    if (old.parentId !== parentOfLeaf) {
+      const owner: Principal = { type: 'user', id: c.userId };
+      const tree = treeOf(listDirectories(db, true));
+      const moved = applyOperations(
+        c.deps,
+        owner,
+        [
+          builderFor(c, owner).moveDirectory(
+            old,
+            parentOfLeaf as DirectoryId | null,
+            appendSortKey(tree, parentOfLeaf as DirectoryId | null),
+          ),
+        ],
+        { origin: 'system' },
+      );
+      if (!moved.ok) return err(moved.error as ExtError);
+    }
+    db.run('INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)', [
+      placeDirKey(c.extId, def.id),
+      old.id,
+    ]);
+    return ok(old.id);
+  }
+
+  let parent: string | null = c.mountDirectoryId;
+  for (const [n, name] of def.path.entries()) {
+    const made = findOrMakeChild(c, parent, name, def.autoColor && n === def.path.length - 1);
+    if (!made.ok) return made;
+    parent = made.value;
+  }
+  if (parent === null) return err(extError('VALIDATION_FAILED', 'A place needs a folder name.'));
+  db.run('INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)', [
+    placeDirKey(c.extId, def.id),
+    parent,
+  ]);
+  return ok(parent);
+}
+
+/** The folder events of this place go to now: the person's choice, or the default. */
+export function resolvePlace(c: PlaceContext, def: PlaceDef): ExtResult<string | null> {
+  const chosen = chosenPlace(c.deps.db, c.extId, def.id);
+  if (chosen !== undefined) return ok(chosen);
+  return defaultPlaceDir(c, def);
+}
+
+/** Remembers the person's choice: a folder, `null` for the top level, `undefined` for the default. */
+export function choosePlace(
+  db: Db,
+  extId: string,
+  place: string,
+  dir: string | null | undefined,
+): void {
+  const key = placeDestKey(extId, place);
+  if (dir === undefined) db.run('DELETE FROM meta WHERE key = ?', [key]);
+  else db.run('INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)', [key, dir ?? '']);
 }
 
 /** Removes a folder made for provided events once nothing at all is left in it. */
@@ -191,6 +324,7 @@ export function setProvided(
   folder?: string,
   folderColor?: 'auto',
   bringBack = false,
+  place?: string,
 ): ExtResult<ProvidedResult> {
   const { deps } = c;
   const actor: Principal = { type: 'installation', id: c.extId as never };
@@ -208,6 +342,19 @@ export function setProvided(
       return err(extError('VALIDATION_FAILED', `Two events have the id "${e.id}".`));
     }
     wanted.set(key, e);
+  }
+
+  // Every place an event names has to be one the manifest lists.
+  for (const e of events) {
+    const name = e.place ?? place;
+    if (name !== undefined && !c.places.has(name)) {
+      return err(
+        extError(
+          'VALIDATION_FAILED',
+          `"${name}" is not a place. List it in contributes.places in the manifest.`,
+        ),
+      );
+    }
   }
 
   if (events.length === 0 && !allowEmpty && existing.size > 0) {
@@ -257,8 +404,22 @@ export function setProvided(
     trashed: 0,
   };
 
+  // Where each place goes now, worked out once (and made if it does not exist yet).
+  const placeDirs = new Map<string, string | null>();
+  const dirOf = (name: string | undefined): string | null | undefined => {
+    if (name === undefined) return undefined;
+    const known = placeDirs.get(name);
+    if (known !== undefined || placeDirs.has(name)) return known;
+    const def = c.places.get(name);
+    if (def === undefined) return undefined;
+    const r = resolvePlace(c, def);
+    placeDirs.set(name, r.ok ? r.value : c.mountDirectoryId);
+    return placeDirs.get(name);
+  };
+
   for (const [key, event] of wanted) {
-    const { id: _id, checked, ...fields } = event;
+    const { id: _id, checked, place: eventPlace, ...fields } = event;
+    const dest = dirOf(eventPlace ?? place);
     const before = existing.get(key);
     if (before === undefined) {
       ops.push(
@@ -270,7 +431,7 @@ export function setProvided(
           ...(checked === false ? { hidden: true } : {}),
           priority: 2,
           status: 'planned',
-          directoryId: folderId ?? c.mountDirectoryId,
+          directoryId: dest !== undefined ? dest : (folderId ?? c.mountDirectoryId),
           id: newItemId(deps.ids),
           ownerScope: { type: 'user', id: c.userId },
           createdBy: { type: 'installation', id: c.extId },
@@ -317,12 +478,20 @@ export function setProvided(
     else if (checked === true) Reflect.deleteProperty(next, 'hidden');
     const patch = b.patchItem(base, next as unknown as Item);
     if (patch !== undefined) ops.push(patch);
+    // Brought back from the Trash it returns to where its place is now; an event of a place that
+    // the person moved by hand stays where they put it.
+    const target = dest !== undefined ? dest : folderId;
     const home = broughtBack
-      ? folderId !== undefined && (base.directoryId as string | null) !== folderId
-      : first && folderId !== undefined && base.directoryId === c.mountDirectoryId;
+      ? target !== undefined && (base.directoryId as string | null) !== target
+      : dest === undefined &&
+        first &&
+        folderId !== undefined &&
+        base.directoryId === c.mountDirectoryId;
     if (home) {
       const revision = base.revision + (patch === undefined ? 0 : 1);
-      ops.push(b.moveItem({ ...(next as unknown as Item), revision }, folderId as DirectoryId));
+      ops.push(
+        b.moveItem({ ...(next as unknown as Item), revision }, target as DirectoryId | null),
+      );
     }
     if (patch !== undefined || restored) result.updated++;
     else result.unchanged++;

@@ -59,7 +59,17 @@ import type { Db } from './db.js';
 import { applyOperations, type PipelineDeps } from './pipeline.js';
 import * as prefs from './extPrefs.js';
 import { exceptionsFor, getItem, listDirectories, queryWindow, specFor } from './queries.js';
-import { providedItems, purgeItems, removeEmptyProvidedFolders, setProvided } from './provided.js';
+import {
+  chosenPlace,
+  choosePlace,
+  placesOf,
+  providedItems,
+  rememberedFolder,
+  purgeItems,
+  removeEmptyProvidedFolders,
+  resolvePlace,
+  setProvided,
+} from './provided.js';
 import { parseItem } from './store.js';
 
 export interface ExtDataLimits {
@@ -67,6 +77,20 @@ export interface ExtDataLimits {
   readonly kvTotalLocalBytes: number;
   readonly kvTotalSyncedBytes: number;
   readonly maxUpsertMany: number;
+}
+
+/** One place of an extension, as Settings shows it. */
+export interface PlaceState {
+  readonly id: string;
+  readonly title: string;
+  /** Nothing was chosen: it goes to the default path. */
+  readonly isDefault: boolean;
+  /** The folder it goes to; `null` when that is the top level or not made yet. */
+  readonly dirId: string | null;
+  /** Folder names from the top, for showing. */
+  readonly path: readonly string[];
+  /** Events of this extension in that folder. */
+  readonly count: number;
 }
 
 export interface InstallInput {
@@ -772,6 +796,7 @@ export class ExtData {
       allowEmpty?: boolean;
       folder?: string;
       folderColor?: 'auto';
+      place?: string;
       bringBack?: boolean;
     },
   ): ExtResult<unknown> {
@@ -784,7 +809,8 @@ export class ExtData {
         userId: this.userId,
         deviceId: this.deviceId,
         extId: inst.id,
-        mountDirectoryId: this.liveMount(inst),
+        mountDirectoryId: this.liveMount(inst) ?? this.remount(inst),
+        places: placesOf(this.manifestOf(inst.id)),
         trashedByExtension: (item) => this.trashedBy(actor, item),
         allowed: () => {
           const now = this.installation(inst.id);
@@ -797,6 +823,7 @@ export class ExtData {
       p.folder,
       p.folderColor,
       p.bringBack === true,
+      p.place,
     );
   }
 
@@ -833,6 +860,151 @@ export class ExtData {
     applyOperations(this.deps, owner, [this.builder(owner).restoreDirectory(mount, plan.value)], {
       origin: 'system',
     });
+  }
+
+  // ---- places -----------------------------------------------------------------------------------
+
+  /** The places an extension lists, with where each goes now and how many events are there. */
+  placeStates(id: string): PlaceState[] {
+    const inst = this.installation(id);
+    if (inst === undefined) return [];
+    const defs = placesOf(this.manifestOf(id));
+    const dirs = listDirectories(this.db);
+    const nameOf = (dirId: string | null): string[] => {
+      const out: string[] = [];
+      for (let cur = dirId; cur !== null;) {
+        const d = dirs.find((x) => x.id === cur);
+        if (d === undefined) break;
+        out.unshift(d.name);
+        cur = d.parentId;
+      }
+      return out;
+    };
+    const mount = this.liveMount(inst);
+    const mountName = (
+      this.manifestOf(id) as { contributes?: { mount?: { displayName?: unknown } } } | null
+    )?.contributes?.mount?.displayName;
+    return [...defs.values()].map((def) => {
+      const chosen = chosenPlace(this.db, id, def.id);
+      const remembered = rememberedFolder(this.db, `place_dir:${id}:${def.id}`);
+      const rememberedLive =
+        typeof remembered === 'string' && dirs.some((d) => d.id === remembered)
+          ? remembered
+          : undefined;
+      const where = chosen !== undefined ? chosen : rememberedLive;
+      const count =
+        where === undefined
+          ? 0
+          : Number(
+              this.db.get(
+                `SELECT COUNT(*) AS n FROM items WHERE source_extension_id = ? AND deleted_at IS NULL AND ${
+                  where === null ? 'directory_id IS NULL' : 'directory_id = ?'
+                }`,
+                where === null ? [id] : [id, where],
+              )?.n ?? 0,
+            );
+      const base = typeof mountName === 'string' ? nameOf(mount).concat() : [];
+      return {
+        id: def.id,
+        title: def.title,
+        isDefault: chosen === undefined,
+        dirId: where === undefined ? null : where,
+        // Where it is, or where it will be made when its first event arrives.
+        path: where !== undefined ? nameOf(where) : [...(base.length > 0 ? base : []), ...def.path],
+        count,
+      };
+    });
+  }
+
+  /**
+   * Sends a place somewhere else: a folder (`dirId`), the top level (`null`) or back to its default
+   * (`'default'`). With `move`, what is in the old folder goes along: every event there, or only
+   * this extension's with `onlyOwn`.
+   */
+  setPlace(
+    id: string,
+    place: string,
+    to: { dirId: string | null; move: boolean; onlyOwn: boolean },
+  ): ExtResult<{ moved: number }> {
+    const inst = this.installation(id);
+    const def = placesOf(this.manifestOf(id)).get(place);
+    if (inst === undefined || def === undefined) {
+      return err(extError('NOT_FOUND', 'That place is not there.'));
+    }
+    const dirs = listDirectories(this.db);
+    if (to.dirId !== null && to.dirId !== 'default' && !dirs.some((d) => d.id === to.dirId)) {
+      return err(extError('NOT_FOUND', 'That folder is not there any more.'));
+    }
+    const ctx = {
+      deps: this.deps,
+      deviceId: this.deviceId,
+      extId: id,
+      userId: this.userId,
+      mountDirectoryId: this.liveMount(inst) ?? this.remount(inst),
+    };
+    const remembered = rememberedFolder(this.db, `place_dir:${id}:${place}`);
+    const chosen = chosenPlace(this.db, id, place);
+    const from: string | null | undefined =
+      chosen !== undefined
+        ? chosen
+        : typeof remembered === 'string' && dirs.some((d) => d.id === remembered)
+          ? remembered
+          : undefined;
+    choosePlace(this.db, id, place, to.dirId === 'default' ? undefined : to.dirId);
+    let target: string | null;
+    if (to.dirId === 'default') {
+      const made = resolvePlace(ctx, def);
+      if (!made.ok) return made;
+      target = made.value;
+    } else target = to.dirId;
+    if (!to.move || from === undefined || from === target) return ok({ moved: 0 });
+
+    // From the top level only this extension's own events can be told apart.
+    const onlyOwn = to.onlyOwn || from === null;
+    const rows = this.db.all(
+      `SELECT json FROM items WHERE deleted_at IS NULL AND ${
+        from === null ? 'directory_id IS NULL' : 'directory_id = ?'
+      }${onlyOwn ? ' AND source_extension_id = ?' : ''}`,
+      [...(from === null ? [] : [from]), ...(onlyOwn ? [id] : [])],
+    );
+    const owner: Principal = { type: 'user', id: this.userId };
+    let moved = 0;
+    for (let at = 0; at < rows.length; at += 200) {
+      const b = this.builder(owner);
+      const ops = rows
+        .slice(at, at + 200)
+        .map((r) => parseItem(r.json))
+        .map((it) => b.moveItem(it, target as DirectoryId | null));
+      const done = applyOperations(this.deps, owner, ops, { origin: 'system', unlock: true });
+      if (!done.ok) return err(done.error as ExtError);
+      moved += ops.length;
+    }
+    return ok({ moved });
+  }
+
+  private manifestOf(id: string): unknown {
+    const raw = this.db.get('SELECT manifest FROM installations WHERE id = ?', [id])?.manifest;
+    try {
+      return typeof raw === 'string' ? (JSON.parse(raw) as unknown) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * The extension's own folder was deleted: make it again (the person's folders are never put at
+   * the top level for it) and remember the new one. Extensions with no folder of their own stay at
+   * the top level.
+   */
+  private remount(inst: InstallationRow): string | null {
+    if (inst.mountDirectoryId === null) return null;
+    const name = (
+      this.manifestOf(inst.id) as { contributes?: { mount?: { displayName?: unknown } } } | null
+    )?.contributes?.mount?.displayName;
+    if (typeof name !== 'string') return null;
+    const id = this.provisionMount(inst.id, name, inst.approved);
+    this.db.run('UPDATE installations SET mount_directory_id = ? WHERE id = ?', [id, inst.id]);
+    return id;
   }
 
   /** The extension's own directory, or the top level if the owner deleted it. */

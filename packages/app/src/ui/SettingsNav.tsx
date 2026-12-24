@@ -16,6 +16,7 @@ export type SettingsGroup =
   | 'appearance'
   | 'calendar'
   | 'alerts'
+  | 'extensions'
   | 'shortcuts';
 
 const TITLES: Readonly<Record<SettingsGroup, AppMessageKey>> = {
@@ -26,6 +27,7 @@ const TITLES: Readonly<Record<SettingsGroup, AppMessageKey>> = {
   appearance: 'settings.appearance',
   calendar: 'settings.calendar',
   alerts: 'settings.alerts',
+  extensions: 'settings.extensions',
   shortcuts: 'settings.shortcuts',
 };
 

@@ -26,6 +26,7 @@ import type {
   DevEntryDto,
   DevPanelDto,
   DevRequest,
+  ExtensionPlacesDto,
   ExtensionSettingsDto,
   ExtensionUiEvent,
   PendingInstallDto,
@@ -444,6 +445,7 @@ export abstract class ExtensionRuntime {
       },
     );
     await this.manager.refresh();
+    await this.manager.disableIncompatible();
     const saved = await this.admin('jobsList', {});
     if (saved.ok) {
       for (const j of saved.value as ({ id: string; jobId: string } & JobState)[]) {
@@ -646,6 +648,36 @@ export abstract class ExtensionRuntime {
       properties: manifest.contributes.settings?.properties ?? {},
       values: values.value as Record<string, unknown>,
     });
+  }
+
+  /** Every installed extension that lists places, with where each goes now. */
+  async places(): Promise<Result<ExtensionPlacesDto[], Failure>> {
+    const out: ExtensionPlacesDto[] = [];
+    for (const info of this.manager.list()) {
+      const manifest = this.manager.manifestOf(info.id);
+      if ((manifest?.contributes.places ?? []).length === 0) continue;
+      const r = await this.admin('placeStates', { id: info.id });
+      if (!r.ok) continue;
+      out.push({
+        id: info.id,
+        name: manifest?.displayName ?? info.id,
+        places: r.value as ExtensionPlacesDto['places'],
+      });
+    }
+    return ok(out);
+  }
+
+  /** Sends a place somewhere else, moving what is there along when asked. */
+  async setPlace(
+    id: string,
+    place: string,
+    dirId: string | null,
+    move: boolean,
+    onlyOwn: boolean,
+  ): Promise<Result<{ moved: number }, Failure>> {
+    const r = await this.admin('setPlace', { id, place, dirId, move, onlyOwn });
+    if (!r.ok) return err({ code: 'VALIDATION_FAILED', message: r.error.message });
+    return ok(r.value as { moved: number });
   }
 
   /** A value the user chose; the data service validates it against the manifest. */

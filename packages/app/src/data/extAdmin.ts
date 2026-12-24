@@ -58,6 +58,16 @@ const schemas = {
     })
     .strict(),
   jobRemove: z.object({ id, jobId }).strict(),
+  placeStates: z.object({ id }).strict(),
+  setPlace: z
+    .object({
+      id,
+      place: z.string().min(1).max(40),
+      dirId: z.union([z.string().max(100), z.null()]),
+      move: z.boolean(),
+      onlyOwn: z.boolean(),
+    })
+    .strict(),
   get: z.object({ id }).strict(),
   install: Install,
   setStatus: z
@@ -128,6 +138,14 @@ export function adminOp(svc: DataService, op: string, raw: unknown): Result<unkn
     case 'jobRemove':
       e.jobRemove(String(a.id), String(a.jobId));
       return ok(null);
+    case 'placeStates':
+      return ok(e.placeStates(String(a.id)));
+    case 'setPlace':
+      return e.setPlace(String(a.id), String(a.place), {
+        dirId: a.dirId as string | null,
+        move: a.move === true,
+        onlyOwn: a.onlyOwn === true,
+      });
     case 'get':
       return ok(e.installation(String(a.id)) ?? null);
     case 'install': {

@@ -4,6 +4,7 @@ import { AccountSection } from './AccountSection.js';
 import { api } from './api.js';
 import { AssistantSettings } from './AssistantSettings.js';
 import { CaptureSettings } from './CaptureSettings.js';
+import { ExtensionPlacesSettings } from './ExtensionPlacesSettings.js';
 import { attempt } from './actions.js';
 import { COMMANDS, conflicts, shortcutOverrides } from './commands.js';
 import { t } from './i18n.js';
@@ -113,6 +114,7 @@ export function SettingsView(): ReactNode {
     appearance: () => form('appearance'),
     calendar: () => form('calendar'),
     alerts: () => form('alerts'),
+    extensions: () => <ExtensionPlacesSettings />,
     shortcuts: () => (
       <>
         <Shortcuts />

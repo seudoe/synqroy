@@ -52,6 +52,7 @@ export interface Listing {
   readonly rating: number | null;
   readonly reviews: number;
   readonly updatedAt: number;
+  readonly engines: { readonly synqroy: string; readonly api: string };
 }
 
 export interface Review {
@@ -148,6 +149,7 @@ export async function marketStore(db: Db, blobs: Blobs, now: () => number) {
     rating: stars.n === 0 ? null : Math.round(stars.average * 10) / 10,
     reviews: stars.n,
     updatedAt: v.uploadedAt,
+    engines: { synqroy: v.manifest.engines.synqroy, api: v.manifest.engines.api },
   });
 
   /** Every extension that has something to install, with its numbers: a few queries in all. */

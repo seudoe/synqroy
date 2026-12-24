@@ -266,6 +266,12 @@ export function createApi(call: Call, events: Events, handlers: Handlers) {
        *
        * Send the whole set each time (up to 2000 events, 1 MB). If your fetch failed, don't call
        * this and the previous events stay. An empty list is ignored unless you pass `allowEmpty`.
+       * `place` (or `place` on an event) names one of the places in your manifest's
+       * `contributes.places`: the events go wherever the person has set that place to, which starts
+       * as its default path inside your extension's own folder. Prefer it to `folder`: the person
+       * can rename and move the folder in Settings and you never make a second one. Needs
+       * `engines.api` of `^1.1.0`.
+       *
        * `folder` puts them in a folder of that name inside your extension's own. A folder takes the
        * colour of your extension's own unless you also pass `folderColor: 'auto'`: then a folder
        * made by this call gets a colour that looks as different as it can from every colour in the
@@ -283,6 +289,7 @@ export function createApi(call: Call, events: Events, handlers: Handlers) {
           allowEmpty?: boolean;
           folder?: string;
           folderColor?: 'auto';
+          place?: string;
           bringBack?: boolean;
         } = {},
       ): Promise<ProvidedResult> => {

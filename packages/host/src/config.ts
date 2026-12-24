@@ -87,4 +87,4 @@ export const EXT_SCHEME = 'synqroy-ext';
  * What `engines.synqroy` in a manifest is compared with. The app itself is still unreleased
  * (0.0.0), so the extension platform states its own compatibility version.
  */
-export const EXT_COMPAT_VERSION = '1.0.0';
+export const EXT_COMPAT_VERSION = '1.1.0';

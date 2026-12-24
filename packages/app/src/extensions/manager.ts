@@ -5,6 +5,7 @@
  * every mutation updates the registry first (so a revoke is effective at once) and then persists.
  */
 import { aboutOf } from '@synqroy/protocol';
+import { incompatibility } from './compat.js';
 import { randomBytes } from 'node:crypto';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -355,7 +356,31 @@ export class ExtensionManager {
     return ok(null);
   }
 
+  /**
+   * After the app was updated (or an older one is run on newer data), switches off what no longer
+   * fits it, so it never starts. Development copies are left alone: their maker is trying them.
+   */
+  async disableIncompatible(): Promise<string[]> {
+    const off: string[] = [];
+    for (const [id, r] of this.rows) {
+      if (r.dev || r.status !== 'active' || incompatibility(r.manifest.engines) === null) continue;
+      if ((await this.setStatus(id, 'disabled')).ok) off.push(id);
+    }
+    return off;
+  }
+
   setEnabled(id: string, enabled: boolean): Promise<Result<null>> {
+    const row = this.rows.get(id);
+    if (
+      enabled &&
+      row !== undefined &&
+      !row.dev &&
+      incompatibility(row.manifest.engines) !== null
+    ) {
+      return Promise.resolve(
+        fail('VALIDATION_FAILED', 'This extension does not fit this version of Synqroy.'),
+      );
+    }
     if (enabled && this.rows.get(id)?.status === 'revoked') {
       return Promise.resolve(
         fail('VALIDATION_FAILED', 'The marketplace took this version back. Update it first.'),
@@ -509,6 +534,7 @@ export class ExtensionManager {
       about: aboutOf(m),
       status: r.status,
       dev: r.dev,
+      incompatible: incompatibility(m.engines),
       runtime: rt ?? (r.status === 'quarantined' ? 'quarantined' : 'stopped'),
       approved: r.approved,
       required: m.capabilities.required,

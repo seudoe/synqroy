@@ -89,6 +89,34 @@ export async function refresh({ api }: ExtensionContext): Promise<void> {
   quarter between them; and so on. The colour is chosen once, when the folder is made. The user can
   change it, and it is never changed for them. A folder the user makes themselves is coloured the
   same way unless they pick a colour.
+- **Places** are the better way to sort events into folders (API 1.1.0 and newer). List them in the
+  manifest and name one on each event, and the person decides where each goes:
+
+  ```json
+  "engines": { "synqroy": ">=0.0.0", "api": "^1.1.0" },
+  "contributes": {
+    "places": [
+      { "id": "codeforces", "title": "Codeforces", "color": "auto" },
+      { "id": "notes", "title": "Notes", "path": "Work/Notes" }
+    ]
+  }
+  ```
+
+  ```ts
+  await ctx.api.provided.set('contests', events, { place: 'codeforces' }); // for the whole call
+  // or per event: { id: 'a', title: 'Round 9', temporal, place: 'notes' }
+  ```
+
+  - `path` is the default, inside your extension's own folder (`/` separates levels; it is the title
+    when left out). `color: 'auto'` colours a folder made for it like `folderColor: 'auto'`.
+  - In **Settings → Extensions** the person picks another folder for any place, or sends it back to
+    the default. They can move what is already there along, either every event in that folder or
+    only the ones your extension made. New events of the place are made in the folder they chose.
+  - The app remembers the folder, so renaming or moving it never makes a second one. If the person
+    deletes it, the default is made again. Your own folder is made again too, and never replaced by
+    the top level.
+  - A place you did not list is refused. `place` and `folder` should not be mixed: pick one way.
+
 - What the person puts in the Trash stays there, and the result says how many in `trashed`. If you
   want to offer to put them back (a button in your view, say), call again with `bringBack: true`
   once they ask. The events return to their folder, which is made again if it was deleted too.

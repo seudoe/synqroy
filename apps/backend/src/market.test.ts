@@ -56,6 +56,7 @@ interface Detail {
   sha256: string;
   signature: string;
   installs: number;
+  engines: { synqroy: string; api: string };
   rating: number | null;
   readme: string;
   reviewList: { author: string; mine: boolean; key: string }[];
@@ -133,6 +134,8 @@ describe('marketplace', () => {
     await reader.call('PUT', `/v1/installations/${ID}`, save);
     await second.call('PUT', `/v1/installations/${ID}`, save);
     expect((await reader.call<Detail>('GET', path)).body.installs).toBe(2);
+    // What the listed version needs of the app, so the app can say "needs a newer Synqroy".
+    expect((await reader.call<Detail>('GET', path)).body.engines.api).toMatch(/^\^?\d+\.\d+\.\d+/);
     await second.call('DELETE', `/v1/installations/${ID}`);
     expect((await reader.call<Detail>('GET', path)).body.installs).toBe(1);
     await second.call('PUT', `/v1/installations/${ID}`, save);

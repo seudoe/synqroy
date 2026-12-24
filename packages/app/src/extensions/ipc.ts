@@ -157,6 +157,18 @@ export async function handleExtensionsIpc(
     }
     case 'extensions.settings':
       return reply(await runtime.settings(p.id));
+    case 'extensions.places':
+      return reply(await runtime.places());
+    case 'extensions.setPlace':
+      return reply(
+        await runtime.setPlace(
+          p.id,
+          (params as { place: string }).place,
+          (params as { dirId: string | null }).dirId,
+          (params as { move: boolean }).move,
+          (params as { onlyOwn: boolean }).onlyOwn,
+        ),
+      );
     case 'extensions.setSetting':
       return reply(await runtime.setSetting(p.id, p.key, p.value));
     case 'extensions.icon':

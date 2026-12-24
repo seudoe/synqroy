@@ -2,13 +2,13 @@
   "manifestVersion": 1,
   "id": "usen.competitive-programming",
   "displayName": "Competitive Programming",
-  "version": "1.3.0",
+  "version": "1.5.0",
   "description": "Upcoming Codeforces, CodeChef, AtCoder and LeetCode contests on your calendar.",
   "icon": "assets/icon.png",
   "license": "UNLICENSED",
   "engines": {
     "synqroy": ">=0.0.0",
-    "api": "^1.0.0"
+    "api": "^1.1.0"
   },
   "main": "dist/extension.js",
   "platforms": ["desktop"],
@@ -83,6 +83,12 @@
     "onView:usen.competitive-programming.sources"
   ],
   "contributes": {
+    "places": [
+      { "id": "codeforces", "title": "Codeforces", "color": "auto" },
+      { "id": "codechef", "title": "CodeChef", "color": "auto" },
+      { "id": "atcoder", "title": "AtCoder", "color": "auto" },
+      { "id": "leetcode", "title": "LeetCode", "color": "auto" }
+    ],
     "commands": [
       {
         "id": "usen.competitive-programming.open",
