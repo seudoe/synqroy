@@ -32,6 +32,9 @@ export const isValidEntity = (type: EntityType, entity: object): boolean =>
   SCHEMAS[type].safeParse(entity).success;
 
 /** Conversations and the marks of deleted ones; the oldest go first. */
+/** The `sync_ops` row that remembers when the account's data was wiped. */
+const WIPE_MARK = '__wiped__';
+
 const MAX_CHAT_ROWS = 400;
 
 const parsed = (r: Row): object => JSON.parse(String(r.json)) as object;
@@ -316,6 +319,15 @@ export function records(db: Db, userId: string) {
       );
     },
 
+    /** The counter value the account's data was last wiped at; 0 if it never was. */
+    async wipedAt(): Promise<number> {
+      const r = await all(
+        'SELECT message FROM sync_ops WHERE user_id = ? AND op_id = ?',
+        WIPE_MARK,
+      );
+      return Number(r[0]?.message ?? 0);
+    },
+
     /**
      * Removes everything this account has synced, and makes every device start again: the counters
      * move past what any device holds, so its next pull is answered "start again" and it drops
@@ -332,6 +344,13 @@ export function records(db: Db, userId: string) {
             `INSERT INTO sync_state(user_id, seq, pruned_seq) VALUES (?, ?, ?)
              ON CONFLICT(user_id) DO UPDATE SET seq = excluded.seq, pruned_seq = excluded.pruned_seq`,
             [userId, seq + 1, seq + 1],
+          );
+          // Remembered so a device can tell this from an ordinary "start again": it must drop its
+          // old data, not keep it. The time is far ahead so the nightly clean-up never removes it.
+          await tx.run(
+            `INSERT INTO sync_ops(user_id, op_id, status, code, message, at) VALUES (?, ?, 'wiped', NULL, ?, ?)
+             ON CONFLICT(user_id, op_id) DO UPDATE SET message = excluded.message`,
+            [userId, WIPE_MARK, String(seq + 1), Number.MAX_SAFE_INTEGER],
           );
         },
         { lock: `user:${userId}` },

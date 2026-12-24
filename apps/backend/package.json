@@ -26,7 +26,8 @@
     "test": "vitest run --coverage",
     "test:pg": "node ../../tools/scripts/test-postgres.mjs",
     "clean": "node ../../tools/scripts/rm.mjs dist coverage .turbo",
-    "start": "node dist/server.js"
+    "start": "node dist/server.js",
+    "reset:user-data": "node dist/resetUserData.js"
   },
   "dependencies": {
     "@synqroy/ai": "workspace:*",

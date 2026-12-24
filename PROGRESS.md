@@ -1922,3 +1922,34 @@ redundant `'default'` union member, a setState inside an effect (now set where t
 **Left.** Not tried in the running apps. An app older than this one (API 1.0.0) refuses a manifest with `places` as an
 unknown field before it reaches the version message, so it shows a manifest error, not "needs a newer Synqroy"; that
 cannot be changed for apps already installed. Unstop's per-item folders could use places later.
+
+## Desktop: a local account and a remote account (2026-12-25)
+
+**Idea.** The desktop app can no longer be used without choosing. At the first start (and after signing out) a
+welcome window asks for a **local account** (data only on this computer, never synced) or to **sign in** (the real
+account, with a copy kept here and synced on start and regularly). The web app is unchanged (it always has an account).
+
+**Built.**
+
+- Each account is a profile folder: `profiles/local`, `profiles/remote`, and `profiles/gate` (empty, used while the
+  welcome window is up). `userData/mode.json` remembers the choice. Folders can't be moved while their database is
+  open, so a change is written as a pending operation and carried out at the next start (`apps/desktop` `accountMode.ts`,
+  10 tests); the app relaunches itself.
+- Moving from local to remote copies the local account into the waiting profile, then signs in there. A new account
+  gets "copy my data" or "start empty"; an account that already has data gets merge, "use the account's data" (ignore
+  local) or "replace the account's data with mine". The local account is never deleted by this.
+- Signing out of the remote account asks: remove this computer's copy, or keep it as the local account (its
+  sign-ins are removed, and it replaces the old local account). The server's data is never deleted by signing out.
+- Upgrade: an old `default` profile that was never signed in becomes the local account; a signed-in one is set aside as
+  `default.backup-<date>` (not deleted) and the welcome window is shown.
+- Server: `POST /v1/sync/reset` deletes an account's synced data and makes every device start again. A device that
+  held the old position is told `ACCOUNT_RESET` and drops its own synced data (after a backup); the older "start
+  again" answer (position too old) still keeps local data. Found while testing: before this, a device told to start
+  again kept every old row, so an overwrite would have left stale data on other devices.
+- `reset:user-data` (dry run unless `--apply`) deletes every account's synced data for the production reset. Not run.
+
+**Errors and fixes.** `adoptGate` deleted the remote copy even when there was no waiting profile (found by its test); the
+wipe lookup passed the user id twice (`all` already adds it).
+
+**Left.** Not tried in the running installer. The production reset needs the owner's confirmation: install 0.7.0 first,
+then dry run, then `--apply`. Web has no local account by design.

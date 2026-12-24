@@ -12,7 +12,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { buildHandlers } from '@synqroy/app/data/handlers';
 import { handleCall } from '@synqroy/app/data/rpc';
 import { DataService } from '@synqroy/app/data/service';
-import { AccountController, serverAddress } from '@synqroy/app/control/account';
+import { AccountController, serverAddress, type DeviceHooks } from '@synqroy/app/control/account';
 import { loopbackSignIn, sessionFile } from './signIn.js';
 
 const SERVER = fileURLToPath(new URL('../../../backend/dist/server.js', import.meta.url));
@@ -57,7 +57,7 @@ async function browse(authorizeUrl: string, email: string): Promise<void> {
   expect(back.status).toBe(200);
 }
 
-function device(name: string) {
+function device(name: string, hooks?: DeviceHooks) {
   const dir = temp();
   const svc = new DataService({
     dir,
@@ -81,6 +81,7 @@ function device(name: string) {
       opened.push(u);
       return Promise.resolve();
     }),
+    ...(hooks === undefined ? {} : { device: hooks }),
     deviceName: name,
     platform: 'test',
     defaultServer: url,
@@ -315,6 +316,64 @@ describe.skipIf(!existsSync(SERVER))('desktop sync against the real server', () 
     expect(a.account.state().phase).toBe('signedOut');
     expect(a.titles()).toEqual(['In the account']);
   }, 60_000);
+  it('can overwrite the account with this device, and every other device starts again', async () => {
+    const a = make('Holder');
+    a.add('Old account data');
+    await a.signIn('overwrite@example.com');
+    await a.account.choose('merge');
+    await a.settle();
+
+    const b = make('Newcomer');
+    b.add('Mine');
+    await b.signIn('overwrite@example.com');
+    expect(b.account.state().phase).toBe('choose');
+    expect(b.account.state().device).toBeUndefined();
+    await b.account.choose('overwrite');
+    await b.settle();
+    // The other device was told to start again and now holds only what the newcomer uploaded.
+    await a.settle();
+    expect(a.titles()).toEqual(['Mine']);
+    expect(b.titles()).toEqual(['Mine']);
+  }, 60_000);
+
+  it('on a desktop that has not chosen yet, a sign-in asks to become the remote account', async () => {
+    const requested: string[] = [];
+    const d = device('Fresh', {
+      mode: () => 'none',
+      localExists: () => false,
+      request: (op) => requested.push(op),
+    });
+    devices.push(d);
+    expect(d.account.state().device).toEqual({
+      mode: 'none',
+      localExists: false,
+      remoteEmpty: null,
+    });
+    await d.signIn('fresh@example.com');
+    await d.settle();
+    expect(requested).toEqual(['adoptGate']);
+  }, 60_000);
+
+  it('on a desktop that has not chosen yet, data brought along is offered a choice', async () => {
+    const requested: string[] = [];
+    const d = device('Carried', {
+      mode: () => 'none',
+      localExists: () => true,
+      request: (op) => requested.push(op),
+    });
+    devices.push(d);
+    d.add('From my local account');
+    await d.signIn('carried@example.com');
+    // The account is new, so the choice can say it has nothing yet.
+    expect(d.account.state().phase).toBe('choose');
+    expect(d.account.state().device?.remoteEmpty).toBe(true);
+    expect(requested).toEqual([]);
+    await d.account.choose('merge');
+    await d.settle();
+    expect(requested).toEqual(['adoptGate']);
+    expect(d.titles()).toEqual(['From my local account']);
+  }, 60_000);
+
   it('brings back what was restored elsewhere after the trash was emptied here', async () => {
     const a = make('Emptier');
     const folder = a.svc.directoriesCreate({ parentId: null, name: 'Old' });

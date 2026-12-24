@@ -5,11 +5,26 @@
  */
 import { ApiError, createApiClient, type ApiClient, type Tokens } from '@synqroy/api-client';
 import { syncOnce, type LocalStore, type PullPage, type PushResult } from '@synqroy/sync';
-import type { AccountDevices, AccountState, OtherExtension, SyncProblems } from '../ipc/account.js';
+import type {
+  AccountDevices,
+  AccountState,
+  DeviceOp,
+  OtherExtension,
+  SyncProblems,
+} from '../ipc/account.js';
 import type { Session, SessionStore, SignInAttempt } from './stores.js';
 import type { IpcResult } from '../ipc/define.js';
 
+/** Desktop only: the accounts kept on this computer (see apps/desktop `accountMode.ts`). */
+export interface DeviceHooks {
+  readonly mode: () => 'none' | 'local' | 'remote';
+  readonly localExists: () => boolean;
+  /** Writes the operation down and restarts the app; it happens before anything is opened. */
+  readonly request: (op: DeviceOp) => void;
+}
+
 export interface AccountDeps {
+  readonly device?: DeviceHooks | undefined;
   readonly call: (channel: string, params: unknown) => Promise<IpcResult<unknown>>;
   readonly session: SessionStore;
   /** Sends the person to the sign-in page. The result stops waiting for them. */
@@ -74,6 +89,7 @@ export class AccountController {
   private listening: AbortController | undefined;
   private waiting: { close: () => void } | undefined;
   private server: string;
+  private remoteEmpty: boolean | null = null;
 
   constructor(private readonly deps: AccountDeps) {
     this.server = deps.defaultServer;
@@ -94,6 +110,14 @@ export class AccountController {
       pending: this.data.pending,
       conflicts: this.data.conflicts,
       problems: this.data.problems,
+      device:
+        this.deps.device === undefined
+          ? undefined
+          : {
+              mode: this.deps.device.mode(),
+              localExists: this.deps.device.localExists(),
+              remoteEmpty: this.remoteEmpty,
+            },
     };
   }
 
@@ -305,28 +329,61 @@ export class AccountController {
     if (this.data.userId === tokens.userId) await this.joined();
     else if (!this.data.hasData) await this.choose('merge');
     else {
+      this.remoteEmpty = await this.remoteIsEmpty();
       this.phase = 'choose';
       this.changed();
     }
   }
 
+  /** Whether the account has nothing synced yet, so the choice can be worded for it. */
+  private async remoteIsEmpty(): Promise<boolean | null> {
+    try {
+      const page = (await this.client().pull(0)) as { changes?: readonly unknown[] };
+      return (page.changes?.length ?? 1) === 0;
+    } catch {
+      return null;
+    }
+  }
+
   /** What to do with the data already on this device when joining an account. */
-  async choose(mode: 'merge' | 'replace' | 'later'): Promise<void> {
+  async choose(mode: 'merge' | 'replace' | 'overwrite' | 'later'): Promise<void> {
     if (this.saved === undefined) return;
     if (mode === 'later') {
       await this.signOut();
       return;
     }
-    await this.op('link', { userId: this.saved.userId, mode });
+    // Overwrite: the account's data is deleted (every other device starts again from what this
+    // one uploads), then this device's data goes up as in a merge.
+    if (mode === 'overwrite') await this.client().resetData();
+    await this.op('link', {
+      userId: this.saved.userId,
+      mode: mode === 'overwrite' ? 'merge' : mode,
+    });
     await this.joined();
   }
 
   private async joined(): Promise<void> {
     this.phase = 'signedIn';
     this.error = null;
+    this.remoteEmpty = null;
     await this.refreshStatus();
     this.follow();
     this.changed();
+    // Signed in while choosing: this profile becomes the remote account's copy at the next start.
+    if (this.deps.device?.mode() === 'none') this.deps.device.request('adoptGate');
+  }
+
+  /** Changes which account this computer uses; the app restarts to carry it out. */
+  async device(op: DeviceOp): Promise<void> {
+    const hooks = this.deps.device;
+    if (hooks === undefined) return;
+    // The server forgets this device; the copy of the account on this computer goes at the restart.
+    if (op === 'removeRemote' || op === 'remoteToLocal') {
+      await this.client()
+        .signOut()
+        .catch(() => undefined);
+    }
+    hooks.request(op);
   }
 
   async signOut(): Promise<void> {
@@ -403,6 +460,7 @@ export class AccountController {
       cursor: () => this.op('cursor'),
       apply: (page) => this.op('apply', { page }),
       reset: () => this.op('reset'),
+      wipe: () => this.op('wipeSynced'),
     };
     try {
       await syncOnce(store, {
@@ -412,6 +470,7 @@ export class AccountController {
             return (await client.pull(cursor)) as PullPage;
           } catch (e) {
             if (e instanceof ApiError && e.code === 'RESYNC_REQUIRED') return 'resync';
+            if (e instanceof ApiError && e.code === 'ACCOUNT_RESET') return 'wiped';
             throw e;
           }
         },

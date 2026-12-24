@@ -87,6 +87,10 @@ class Device {
       this.data.clear();
       this.at = 0;
     },
+    wipe: () => {
+      this.data.clear();
+      this.at = 0;
+    },
   };
 }
 

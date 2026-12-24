@@ -17,7 +17,7 @@ const shown = (value: unknown): string => {
   return s.length > 80 ? `${s.slice(0, 80)}…` : s;
 };
 
-function useAccount(): AccountState | undefined {
+export function useAccount(): AccountState | undefined {
   const [state, setState] = useState<AccountState>();
   useEffect(() => {
     const off = api.onEvent((e) => {
@@ -65,12 +65,18 @@ function SignIn({ account }: { readonly account: AccountState }): ReactNode {
   );
 }
 
-function Choose({ account }: { readonly account: AccountState }): ReactNode {
-  const choose = (mode: 'merge' | 'replace' | 'later') =>
+export function Choose({ account }: { readonly account: AccountState }): ReactNode {
+  const choose = (mode: 'merge' | 'replace' | 'overwrite' | 'later') =>
     void attempt(() => unwrap(api.account.choose({ mode })));
+  // The account has nothing yet: the choice is whether to copy this device's data into it.
+  const empty = account.device?.remoteEmpty === true;
   return (
     <>
-      <p style={{ margin: 0 }}>{t('account.choose', { email: account.email ?? '' })}</p>
+      <p style={{ margin: 0 }}>
+        {empty
+          ? t('account.chooseNew', { email: account.email ?? '' })
+          : t('account.choose', { email: account.email ?? '' })}
+      </p>
       <div style={row}>
         <Button
           variant="primary"
@@ -78,15 +84,25 @@ function Choose({ account }: { readonly account: AccountState }): ReactNode {
             choose('merge');
           }}
         >
-          {t('account.merge')}
+          {empty ? t('account.copyData') : t('account.merge')}
         </Button>
         <Button
           onPress={() => {
             choose('replace');
           }}
         >
-          {t('account.replace')}
+          {empty ? t('account.startNew') : t('account.replace')}
         </Button>
+        {!empty && account.device !== undefined && (
+          <Button
+            variant="danger"
+            onPress={() => {
+              choose('overwrite');
+            }}
+          >
+            {t('account.overwrite')}
+          </Button>
+        )}
         <Button
           onPress={() => {
             choose('later');
@@ -272,12 +288,53 @@ function OtherExtensions(): ReactNode {
 
 function Danger({ account }: { readonly account: AccountState }): ReactNode {
   const [open, setOpen] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [email, setEmail] = useState('');
+  const device = (op: 'removeRemote' | 'remoteToLocal') =>
+    void attempt(() => unwrap(api.account.device({ op })));
   return (
     <div style={row}>
-      <Button onPress={() => void attempt(() => unwrap(api.account.signOut({})))}>
+      <Button
+        onPress={() => {
+          if (account.device === undefined) void attempt(() => unwrap(api.account.signOut({})));
+          else setLeaving(true);
+        }}
+      >
         {t('account.signOut')}
       </Button>
+      <Dialog
+        title={t('account.leaveTitle')}
+        isOpen={leaving}
+        onOpenChange={setLeaving}
+        actions={
+          <>
+            <Button
+              onPress={() => {
+                setLeaving(false);
+              }}
+            >
+              {t('editor.cancel')}
+            </Button>
+            <Button
+              onPress={() => {
+                device('removeRemote');
+              }}
+            >
+              {t('account.leaveRemove')}
+            </Button>
+            <Button
+              variant="primary"
+              onPress={() => {
+                device('remoteToLocal');
+              }}
+            >
+              {t('account.leaveLocal')}
+            </Button>
+          </>
+        }
+      >
+        <p style={{ marginBlockStart: 0 }}>{t('account.leaveHelp')}</p>
+      </Dialog>
       <Button onPress={() => void attempt(() => unwrap(api.account.exportData({})))}>
         {t('account.export')}
       </Button>
@@ -352,9 +409,34 @@ function SignedIn({ account }: { readonly account: AccountState }): ReactNode {
   );
 }
 
+function LocalAccount(): ReactNode {
+  return (
+    <>
+      <p style={{ margin: 0 }}>{t('account.localNow')}</p>
+      <p style={quiet}>{t('account.localHelp')}</p>
+      <div style={row}>
+        <Button
+          variant="primary"
+          onPress={() => void attempt(() => unwrap(api.account.device({ op: 'localToGate' })))}
+        >
+          {t('account.moveRemote')}
+        </Button>
+      </div>
+    </>
+  );
+}
+
 export function AccountSection(): ReactNode {
   const account = useAccount();
   if (account === undefined) return null;
+  if (account.device?.mode === 'local') {
+    return (
+      <section style={{ display: 'grid', gap: 8 }}>
+        <h2 style={{ fontSize: 15, margin: 0 }}>{t('account.title')}</h2>
+        <LocalAccount />
+      </section>
+    );
+  }
   return (
     <section style={{ display: 'grid', gap: 8 }}>
       <h2 style={{ fontSize: 15, margin: 0 }}>{t('account.title')}</h2>

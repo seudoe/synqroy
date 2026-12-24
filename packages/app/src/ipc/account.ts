@@ -1,5 +1,19 @@
+/** What the desktop app can be asked to do with its accounts; each happens at the next start. */
+export type DeviceOp = 'useLocal' | 'adoptGate' | 'removeRemote' | 'remoteToLocal' | 'localToGate';
+
+/** Desktop only: which account this computer is using. */
+export interface DeviceState {
+  /** `none`: nothing chosen yet, the welcome window is up. */
+  readonly mode: 'none' | 'local' | 'remote';
+  /** The local account already holds data. */
+  readonly localExists: boolean;
+  /** While choosing what to do with local data: the account has nothing yet (`null`: not known). */
+  readonly remoteEmpty: boolean | null;
+}
+
 /** What the account screen shows. Shared by main (which produces it) and the renderer. */
 export interface AccountState {
+  readonly device?: DeviceState | undefined;
   readonly phase: 'signedOut' | 'signingIn' | 'choose' | 'signedIn';
   readonly server: string;
   readonly email: string | null;

@@ -1,3 +1,4 @@
+import type { DeviceOp } from '../ipc/account.js';
 import type { IpcResult } from '../ipc/define.js';
 import type { AccountController } from './account.js';
 
@@ -13,7 +14,8 @@ async function answer(
 ): Promise<unknown> {
   const p = params as {
     server: string;
-    mode: 'merge' | 'replace' | 'later';
+    mode: 'merge' | 'replace' | 'overwrite' | 'later';
+    op: DeviceOp;
     id: string;
     wipe: boolean;
     confirmEmail: string;
@@ -30,6 +32,9 @@ async function answer(
       return {};
     case 'account.choose':
       await account.choose(p.mode);
+      return {};
+    case 'account.device':
+      await account.device(p.op);
       return {};
     case 'account.signOut':
       await account.signOut();

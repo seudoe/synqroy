@@ -1,4 +1,5 @@
 import { LockedDialog } from './LockedDialog.js';
+import { WelcomeGate } from './WelcomeGate.js';
 import { CaptureTextDialog } from './CaptureTextDialog.js';
 import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { CommandPalette, AppShell, StatusBar, ToastRegion, type StatusItem } from '@synqroy/ui-kit';
@@ -369,6 +370,7 @@ export function App(): ReactNode {
       </AppShell>
       <QuickAdd viewer={viewer} />
       <LockedDialog />
+      <WelcomeGate />
       <NotificationCentre />
       <CaptureTextDialog />
       <FirstRun />

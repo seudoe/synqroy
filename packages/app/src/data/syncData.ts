@@ -317,6 +317,24 @@ export class SyncData {
     this.setMeta('sync_cursor', '0');
   }
 
+  /**
+   * The account's data was deleted on purpose (another device overwrote it): drop what this device
+   * holds of it, after a backup, and download what the account has now.
+   */
+  wipeSynced(): void {
+    this.deps.backup();
+    this.db.immediate(() => {
+      this.db.exec('PRAGMA defer_foreign_keys = ON');
+      for (const table of SYNCED_TABLES) this.db.run(`DELETE FROM ${table}`);
+      for (const table of ['outbox', 'sync_conflicts', 'sync_problems']) {
+        this.db.run(`DELETE FROM ${table}`);
+      }
+      this.setMeta('redo_stack', '[]');
+      this.setMeta('sync_cursor', '0');
+    });
+    this.publishAll();
+  }
+
   apply(page: PullPage): void {
     const changed = new Map<string, Changed>();
     this.db.immediate(() => {
@@ -550,6 +568,9 @@ export function syncOp(sync: SyncData, op: string, args: unknown): unknown {
       return sync.cursor();
     case 'reset':
       sync.reset();
+      return {};
+    case 'wipeSynced':
+      sync.wipeSynced();
       return {};
     case 'apply':
       sync.apply((a as { page: PullPage }).page);

@@ -22,13 +22,15 @@ export interface LocalStore {
   cursor(): Awaitable<number>;
   /** Write a page, re-apply unsent operations on top and move the cursor, in one transaction. */
   apply(page: PullPage): Awaitable<void>;
-  /** The server no longer remembers our position: drop synced data and start from zero. */
+  /** The server no longer remembers our position: start from zero. */
   reset(): Awaitable<void>;
+  /** The account's data was deleted on purpose: drop this device's synced data (after a backup). */
+  wipe(): Awaitable<void>;
 }
 
 export interface Transport {
   push(ops: readonly Operation[]): Promise<readonly PushResult[]>;
-  pull(cursor: number): Promise<PullPage | 'resync'>;
+  pull(cursor: number): Promise<PullPage | 'resync' | 'wiped'>;
 }
 
 export interface SyncSummary {
@@ -81,11 +83,13 @@ export async function syncOnce(store: LocalStore, server: Transport): Promise<Sy
   const changes: Change[] = [];
   const conflicts: Conflict[] = [];
   let resync = false;
+  let wiped = false;
   for (;;) {
     const page = await server.pull(cursor);
-    if (page === 'resync') {
+    if (page === 'resync' || page === 'wiped') {
       if (resync) throw new Error('The server asked to start over twice.');
       resync = true;
+      wiped = page === 'wiped';
       cursor = 0;
       changes.length = 0;
       conflicts.length = 0;
@@ -96,7 +100,8 @@ export async function syncOnce(store: LocalStore, server: Transport): Promise<Sy
     cursor = page.nextCursor;
     if (!page.hasMore) break;
   }
-  if (resync) await store.reset();
+  if (wiped) await store.wipe();
+  else if (resync) await store.reset();
   await store.apply({ changes, conflicts, nextCursor: cursor, hasMore: false });
   summary.pulled = changes.length;
   summary.conflicts = conflicts.length;

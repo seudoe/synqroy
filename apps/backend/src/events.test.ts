@@ -57,6 +57,12 @@ describe('change notices', () => {
     await user.put({ type: 'alert', key: 'later', entity: null }, 3 * day);
     await allUsers(db).prune(4 * day);
     expect(await pull(user, 2, 10)).toBe('resync');
+    // After a wipe, a device holding the old position is told to drop its data; a new one is not.
+    await user.resetData();
+    expect(await pull(user, 2, 10)).toBe('wiped');
+    expect(await pull(user, 0, 10)).toMatchObject({ changes: [] });
+    await allUsers(db).prune(1000 * day);
+    expect(await pull(user, 2, 10)).toBe('wiped');
     await db.close();
   });
 });
@@ -118,5 +124,20 @@ describe('provider sign-in', () => {
       );
     }
     expect(statuses).toEqual([200, 200, 200, 200, 200, 429]);
+  });
+});
+
+describe('resetting every account', () => {
+  it('reports without deleting, then deletes only what was synced', async () => {
+    const db = openSqlite(join(mkdtempSync(join(tmpdir(), 'synqroy-reset-')), 'x.db'));
+    await db.exec(SCHEMA);
+    const user = forUser(db, 'u1');
+    await user.put({ type: 'alert', key: 'a', entity: { id: 'a' } }, 1);
+    const { resetUserData } = await import('./resetUserData.js');
+    expect(await resetUserData(db, false)).toEqual([{ userId: 'u1', things: 1 }]);
+    expect(await pull(user, 0, 10)).toMatchObject({ changes: [{ key: 'a' }] });
+    await resetUserData(db, true);
+    expect(await pull(user, 0, 10)).toMatchObject({ changes: [] });
+    await db.close();
   });
 });

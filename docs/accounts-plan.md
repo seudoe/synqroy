@@ -87,8 +87,22 @@ Sign in first (on `gate`-style scratch, same as above), then:
 ## Progress
 
 - [x] Server: `UserData.resetData()` + `POST /v1/sync/reset` + test; `api-client` `resetData()`.
-- [ ] Desktop main: `accountMode.ts` (mode file, pending file operations, upgrade), profile chosen from the mode.
-- [ ] `AccountController`: `mode`, `remoteHasData`, choice `overwrite` (reset then merge), device ops.
-- [ ] Renderer: blocking welcome window; Settings -> Account for local and remote.
-- [ ] Script `apps/backend/scripts/reset-user-data.ts` (dry run). Not run without the owner's confirmation.
-- [ ] Tests, version 0.7.0, push for the desktop build.
+- [x] A reset is remembered (a `sync_ops` row `__wiped__`), so a device that held the old position is
+      answered `ACCOUNT_RESET` and drops its synced data (after a backup) instead of only re-pulling.
+      A plain "start again" (position too old) still keeps local data.
+- [x] Desktop main: `accountMode.ts` (mode file, pending file operations, upgrade from `default`),
+      profile chosen from the mode in `index.ts`; relaunch after each operation.
+- [x] `AccountController`: `device` hooks, `remoteIsEmpty`, choice `overwrite`, `adoptGate` after sign-in.
+- [x] Renderer: blocking `WelcomeGate`; Settings -> Account for local (move to a remote account) and
+      remote (sign out: remove the copy / keep it as the local account).
+- [x] `apps/backend/src/resetUserData.ts` (`pnpm --filter @synqroy/backend reset:user-data [--apply]`):
+      dry run by default. NOT run against production: needs the owner's go-ahead.
+- [x] Tests: mode operations (10), overwrite + gate flows against the real server, wiped answer.
+- [x] Desktop 0.7.0.
+
+## Order for the production reset
+
+1. Ship the 0.7.0 installer and install it (older apps would re-upload their old data after a reset).
+2. Run `reset:user-data` without `--apply` and read the counts.
+3. Run it with `--apply`; every device then drops its old data on the next sync.
+4. Open the app so the extensions deliver their events again.

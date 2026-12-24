@@ -27,7 +27,7 @@ const change = (seq: number): Change => ({
 });
 
 function store(queue: Operation[]) {
-  const seen = { applied: [] as PullPage[], resets: 0 };
+  const seen = { applied: [] as PullPage[], resets: 0, wipes: 0 };
   const local: LocalStore = {
     pending: (n) => queue.slice(0, n),
     settle: (ops) => {
@@ -39,6 +39,9 @@ function store(queue: Operation[]) {
     },
     reset: () => {
       seen.resets += 1;
+    },
+    wipe: () => {
+      seen.wipes += 1;
     },
   };
   return { local, seen };
@@ -92,6 +95,19 @@ describe('engine', () => {
       syncOnce(local, { push: accept, pull: () => Promise.resolve('resync') }),
     ).rejects.toThrow('twice');
     expect(seen.resets).toBe(1);
+  });
+
+  it('drops its own data, not only its position, when the account was wiped', async () => {
+    const { local, seen } = store([]);
+    await syncOnce(local, {
+      push: accept,
+      pull: (cursor) =>
+        Promise.resolve(
+          cursor === 7 ? 'wiped' : { changes: [], conflicts: [], nextCursor: 3, hasMore: false },
+        ),
+    });
+    expect(seen.wipes).toBe(1);
+    expect(seen.resets).toBe(0);
   });
 
   it('stops when an answer is missing, keeping the changes', async () => {

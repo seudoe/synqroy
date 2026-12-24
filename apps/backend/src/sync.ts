@@ -223,10 +223,13 @@ export async function pull(
   user: UserData,
   cursor: number,
   limit: number,
-): Promise<PullPage | 'resync'> {
+): Promise<PullPage | 'resync' | 'wiped'> {
   const { seq, pruned } = await user.cursor();
   // A cursor from the future means the server's data was replaced.
-  if ((cursor > 0 && cursor < pruned) || cursor > seq) return 'resync';
+  if ((cursor > 0 && cursor < pruned) || cursor > seq) {
+    // After the account's data was deleted on purpose a device must drop its copy, not keep it.
+    return cursor > 0 && cursor < (await user.wipedAt()) ? 'wiped' : 'resync';
+  }
   const rows = await user.changesAfter(cursor, limit + 1);
   const hasMore = rows.length > limit;
   const changes = hasMore ? rows.slice(0, limit) : rows;

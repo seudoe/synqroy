@@ -34,6 +34,7 @@ describe('resetting an accounts data', () => {
     // Even a device that held everything is told to start again, not given an empty page.
     const stale = await a.call('GET', `/v1/sync/pull?cursor=${String(before.nextCursor)}`);
     expect(stale.status).toBe(409);
+    expect(stale.body).toMatchObject({ error: { code: 'ACCOUNT_RESET' } });
     expect((await pull(a)).changes).toEqual([]);
   });
 });

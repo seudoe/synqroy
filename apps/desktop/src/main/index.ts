@@ -58,6 +58,8 @@ import {
   permissionAllowed,
 } from './security.js';
 
+import { localExists, prepareProfiles, requestOp } from './accountMode.js';
+
 const APP_ID = 'app.synqroy.desktop';
 const args = process.argv.slice(1);
 const hasFlag = (name: string): boolean => args.includes(`--${name}`);
@@ -471,7 +473,12 @@ if (!app.requestSingleInstanceLock()) {
     serveRenderer(join(__dirname, '..', 'renderer'));
     installMacMenu();
 
-    const dir = join(app.getPath('userData'), 'profiles', profileName);
+    // The everyday window runs on the local or the remote account (or an empty one while the person
+    // chooses); development windows keep their own profile.
+    const userData = app.getPath('userData');
+    const prepared =
+      !options.isolated && profileName === 'default' ? prepareProfiles(userData) : undefined;
+    const dir = join(userData, 'profiles', prepared?.profile ?? profileName);
     if (options.cleanProfile) rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
     const newProfile = !existsSync(dir);
     data = new DataClient({
@@ -523,6 +530,18 @@ if (!app.requestSingleInstanceLock()) {
         decrypt: async (b) => (await safeStorage.decryptStringAsync(b)).result,
       }),
       authorize: loopbackSignIn((url) => shell.openExternal(url)),
+      device:
+        prepared === undefined
+          ? undefined
+          : {
+              mode: () => prepared.mode,
+              localExists: () => localExists(userData),
+              request: (op) => {
+                requestOp(userData, op);
+                app.relaunch();
+                app.exit(0);
+              },
+            },
       deviceName: hostname(),
       platform: process.platform,
       defaultServer: defaultServer(process.env, app.getAppPath()),

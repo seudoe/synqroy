@@ -148,6 +148,13 @@ export function apiRoutes(deps: Deps): Hono<Env> {
     if (result === 'resync') {
       throw new ApiError(409, 'RESYNC_REQUIRED', 'Start again from the beginning.');
     }
+    if (result === 'wiped') {
+      throw new ApiError(
+        409,
+        'ACCOUNT_RESET',
+        'The account was reset; start again from the beginning.',
+      );
+    }
     return c.json(result);
   });
   app.get('/sync/events', (c) => {

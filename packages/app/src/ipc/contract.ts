@@ -893,7 +893,14 @@ export const contract = {
     }),
     cancelSignIn: method({ params: z.object({}), result: z.object({}), errors: [] }),
     choose: method({
-      params: z.object({ mode: z.enum(['merge', 'replace', 'later']) }),
+      params: z.object({ mode: z.enum(['merge', 'replace', 'overwrite', 'later']) }),
+      result: z.object({}),
+      errors: [],
+    }),
+    device: method({
+      params: z.object({
+        op: z.enum(['useLocal', 'adoptGate', 'removeRemote', 'remoteToLocal', 'localToGate']),
+      }),
       result: z.object({}),
       errors: [],
     }),
