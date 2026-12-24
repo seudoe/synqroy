@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { githubReleases } from './githubReleases.js';
+import { githubReleases, windowsInstaller, withInstaller } from './githubReleases.js';
 import { downloadPage } from './releases.js';
 
 const url = 'https://github.com/o/r/releases/download/v1/Synqroy-1.0.0-win-x64.exe';
@@ -43,5 +43,30 @@ describe('installers from GitHub releases', () => {
     now += 6 * 60_000;
     expect(await list()).toHaveLength(1);
     expect(calls).toBe(3);
+  });
+
+  it('links straight to the installer of the desktop version when GitHub cannot be asked', async () => {
+    const down = () => Promise.reject(new Error('offline'));
+    const list = withInstaller(
+      githubReleases('o/r', Date.now, down),
+      windowsInstaller('o/r', '0.6.3'),
+    );
+    const files = await list();
+    expect(files.map((f) => f.url)).toEqual([
+      'https://github.com/o/r/releases/download/v0.6.3/Synqroy-0.6.3-win-x64.exe',
+    ]);
+    const page = String(await downloadPage(files));
+    expect(page).toContain(
+      'href="https://github.com/o/r/releases/download/v0.6.3/Synqroy-0.6.3-win-x64.exe"',
+    );
+    expect(page).not.toContain('NaN');
+  });
+
+  it('keeps what GitHub says when it does answer', async () => {
+    const list = withInstaller(
+      githubReleases('o/r', Date.now, () => Promise.resolve(answer)),
+      windowsInstaller('o/r', '0.6.3'),
+    );
+    expect((await list()).map((f) => f.url)).toEqual([url]);
   });
 });

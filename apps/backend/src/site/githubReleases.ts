@@ -1,4 +1,5 @@
 /** The installers attached to the newest GitHub release of a public repository. */
+import { readFileSync } from 'node:fs';
 import { log } from '../log.js';
 import type { ReleaseFile } from './releases.js';
 
@@ -35,6 +36,43 @@ function filesIn(body: unknown): ReleaseFile[] {
         ]
       : [],
   );
+}
+
+/** The desktop app's version, read from its package.json; null when it cannot be read. */
+export function desktopVersion(packageJson: string): string | null {
+  try {
+    const v = (JSON.parse(readFileSync(packageJson, 'utf8')) as { version?: unknown }).version;
+    return typeof v === 'string' && /^\d+\.\d+\.\d+$/.test(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The Windows installer of a given desktop version, at the address the release workflow gives it,
+ * so the page can link straight to the file even when GitHub's API cannot be asked (it limits
+ * anonymous requests, and a host shared with many others can use them up). Its size is unknown.
+ */
+export function windowsInstaller(repo: string, version: string): ReleaseFile {
+  const name = `Synqroy-${version}-win-x64.exe`;
+  return {
+    name,
+    bytes: 0,
+    modified: 0,
+    url: `https://github.com/${repo}/releases/download/v${version}/${name}`,
+  };
+}
+
+/** Adds the installer named by `fallback` when the list has no Windows installer of its own. */
+export function withInstaller(
+  list: () => Promise<readonly ReleaseFile[]>,
+  fallback: ReleaseFile | null,
+): () => Promise<readonly ReleaseFile[]> {
+  return async () => {
+    const files = await list();
+    const has = files.some((f) => f.name.toLowerCase().endsWith('.exe'));
+    return has || fallback === null ? files : [...files, fallback];
+  };
 }
 
 /** When GitHub cannot be asked, the last answer is used. */

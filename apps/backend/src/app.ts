@@ -38,7 +38,12 @@ import { userRoutes } from './routes/user.js';
 import { signInRoutes } from './routes/signin.js';
 import { gcalRoutes } from './routes/gcalLink.js';
 import { catalogueRoutes } from './routes/catalogue.js';
-import { githubReleases } from './site/githubReleases.js';
+import {
+  desktopVersion,
+  githubReleases,
+  windowsInstaller,
+  withInstaller,
+} from './site/githubReleases.js';
 import { siteRoutes } from './site/routes.js';
 import { serveWeb } from './web.js';
 
@@ -159,7 +164,16 @@ export async function createServer(config: Config, options: Options = {}) {
       releases: join(config.dataDir, 'releases'),
       ...(config.SYNQROY_RELEASES_REPO === undefined
         ? {}
-        : { hosted: githubReleases(config.SYNQROY_RELEASES_REPO) }),
+        : {
+            // The link to the Windows installer comes from the desktop app's own version, so it
+            // follows each release without anyone editing it.
+            hosted: withInstaller(
+              githubReleases(config.SYNQROY_RELEASES_REPO),
+              ((v) => (v === null ? null : windowsInstaller(config.SYNQROY_RELEASES_REPO, v)))(
+                desktopVersion(fromHere('../../desktop/package.json')),
+              ),
+            ),
+          }),
     }),
   );
   app.route('/admin', adminRoutes(deps));

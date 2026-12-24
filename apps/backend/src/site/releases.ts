@@ -83,7 +83,7 @@ export const downloadPage = (releases: readonly ReleaseFile[]): Part => {
           class="btn primary"
           href="${file.url ?? `/download/${encodeURIComponent(file.name)}`}"
           download
-          >${label} · ${size(file.bytes)}</a
+          >${file.bytes > 0 ? `${label} · ${size(file.bytes)}` : label}</a
         >`;
   };
   return sitePage({
