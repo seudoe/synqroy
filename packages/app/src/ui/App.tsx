@@ -277,6 +277,7 @@ export function App(): ReactNode {
     };
   }, [viewer.theme]);
 
+  const appVersion = profile?.appVersion;
   const status = useMemo((): StatusItem[] => {
     const items: StatusItem[] = [
       { id: 'zone', text: viewer.zone, icon: 'clock', align: 'end', priority: 5 },
@@ -299,6 +300,14 @@ export function App(): ReactNode {
         onPress: () => void undo(),
       },
     ];
+    if (appVersion !== undefined)
+      items.unshift({
+        id: 'version',
+        text: `v${appVersion}`,
+        tooltip: t('status.versionTooltip', { version: appVersion }),
+        align: 'start',
+        priority: 10,
+      });
     if (profile?.safeMode === true)
       items.unshift({
         id: 'safe',
@@ -334,7 +343,7 @@ export function App(): ReactNode {
       });
     }
     return items;
-  }, [viewer.zone, profile?.safeMode, extensions.statusItems, extensions.progress]);
+  }, [viewer.zone, profile?.safeMode, appVersion, extensions.statusItems, extensions.progress]);
 
   return (
     <>

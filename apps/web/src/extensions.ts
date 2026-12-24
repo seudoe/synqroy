@@ -15,6 +15,7 @@ import type { Transport } from '@synqroy/host/network';
 import type { Handle } from './bridge.js';
 import { Buffer } from './platform/buffer.js';
 import { viewDocument } from './viewDocument.js';
+import { APP_VERSION } from './version.js';
 
 const MAX_PACKAGE_BYTES = 60 * 1024 * 1024;
 /**
@@ -62,7 +63,7 @@ export interface WebPlatformDeps {
 export function webPlatform(deps: WebPlatformDeps): Platform {
   return {
     ...deps,
-    appVersion: '0.0.0',
+    appVersion: APP_VERSION,
     root: '/extensions',
     memoryOf: () => undefined,
     resolve: () => Promise.resolve([SERVER_CHECKS_THE_ADDRESS]),

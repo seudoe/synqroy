@@ -26,6 +26,8 @@ export interface CalendarToolbarProps {
   /** Slots: saved-view switcher, search and filters. */
   readonly savedViews?: ReactNode;
   readonly search?: ReactNode;
+  /** After the Create button, e.g. a reload button. */
+  readonly trailing?: ReactNode;
 }
 
 const VIEW_LABEL: Record<CalendarView, MessageKey> = {
@@ -70,6 +72,7 @@ export function CalendarToolbar({
   views = CALENDAR_VIEWS,
   savedViews,
   search,
+  trailing,
 }: CalendarToolbarProps): ReactNode {
   const { t, locale } = useI18n();
   const settings = useCalendarSettings();
@@ -112,6 +115,7 @@ export function CalendarToolbar({
             {t('calendar.create')}
           </Button>
         )}
+        {trailing}
       </div>
       <div className={styles.views}>
         <SegmentedControl

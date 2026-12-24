@@ -62,6 +62,7 @@ export const EventChip = memo(function EventChip({
         className={cx(styles.chip, className)}
         data-filled={filled || undefined}
         data-key={focusKey}
+        data-entry-id={entry.id}
         data-selected={isSelected || undefined}
         data-continues-before={continuesBefore || undefined}
         data-continues-after={continuesAfter || undefined}

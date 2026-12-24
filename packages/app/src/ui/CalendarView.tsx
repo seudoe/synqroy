@@ -1,22 +1,26 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { addDays, instantFromEpochMs, type Item, type PlainDate } from '@synqroy/core';
 import {
+  Button,
   CalendarToolbar,
+  IconButton,
   MonthGrid,
   ScheduleList,
   TimeGrid,
   YearView,
   rangeTitle,
+  useContextMenu,
   useI18n,
   visibleRange,
   type CalendarEntry,
+  type MenuEntry,
 } from '@synqroy/ui-kit';
-import { Button } from '@synqroy/ui-kit';
 import { api, unwrap } from './api.js';
 import { ExtensionMenu } from './extensionUi.js';
 import { t } from './i18n.js';
 import { NameDialog } from './NameDialog.js';
-import { attempt, notify } from './actions.js';
+import { attempt, deleteItems, notify, refreshAll } from './actions.js';
+import { showInDirectory } from './reveal.js';
 import { parseEntryId, toEntries } from './entries.js';
 import { useExtensionLogos } from './extensionLogos.js';
 import { useDirectories, useWindow } from './queries.js';
@@ -51,6 +55,8 @@ export function CalendarView({ viewer }: { readonly viewer: Viewer }): ReactNode
   const dirs = useDirectories().data;
   const [moveHint, setMoveHint] = useState<string | null>(null);
   const [savingView, setSavingView] = useState(false);
+  // The event a right-click or the menu key is on; the menu's entries follow it.
+  const [menuFor, setMenuFor] = useState<string | null>(null);
   const date = ui.date ?? viewer.today;
   const range = visibleRange(ui.view, date, viewer.weekStart, ui.nDays);
   // Month and year views fetch around the visible range; schedule fetches a month at a time.
@@ -171,6 +177,32 @@ export function CalendarView({ viewer }: { readonly viewer: Viewer }): ReactNode
     return m;
   }, [entries, viewer.zone]);
 
+  const menuEntries = useMemo((): MenuEntry[] => {
+    const locked = menuFor !== null && items.get(menuFor)?.locked === true;
+    return [
+      { id: 'open', label: t('explorer.open'), icon: 'eye' },
+      { id: 'reveal', label: t('calendar.showInDirectory'), icon: 'folder' },
+      { kind: 'separator', id: 'menu-s1' },
+      { id: 'trash', label: t('explorer.trashAction'), icon: 'trash', isDisabled: locked },
+    ];
+  }, [menuFor, items]);
+  const menu = useContextMenu(menuEntries, t('calendar.itemMenu'), (action) => {
+    if (menuFor === null) return;
+    const { itemId } = parseEntryId(menuFor);
+    const item = items.get(menuFor);
+    if (action === 'open') {
+      const { recurrenceId } = parseEntryId(menuFor);
+      ui.select(itemId, recurrenceId);
+    } else if (action === 'reveal') {
+      showInDirectory(itemId, item?.directoryId ?? null, dirs ?? []);
+    } else if (action === 'trash') {
+      void deleteItems([itemId]);
+    }
+  });
+  /** The event under a pointer or the keyboard focus, if there is one. */
+  const eventAt = (target: EventTarget | null): HTMLElement | null =>
+    target instanceof Element ? target.closest<HTMLElement>('[data-entry-id]') : null;
+
   const selectedId = ui.selection.itemId ?? undefined;
   const body = ((): ReactNode => {
     switch (ui.view) {
@@ -274,6 +306,15 @@ export function CalendarView({ viewer }: { readonly viewer: Viewer }): ReactNode
         onCreate={() => {
           create({});
         }}
+        trailing={
+          <IconButton
+            label={t('calendar.reload')}
+            icon="refresh"
+            onPress={() => {
+              void refreshAll();
+            }}
+          />
+        }
         savedViews={
           <>
             <Button
@@ -313,7 +354,26 @@ export function CalendarView({ viewer }: { readonly viewer: Viewer }): ReactNode
         }}
       />
       {/* The only part of the window that scrolls for the calendar: the toolbar stays put. */}
-      <div style={{ flex: 1, minBlockSize: 0, overflow: 'auto' }}>{body}</div>
+      <div
+        role="presentation"
+        style={{ flex: 1, minBlockSize: 0, overflow: 'auto' }}
+        onContextMenu={(e) => {
+          const el = eventAt(e.target);
+          if (el === null) return;
+          setMenuFor(el.dataset.entryId ?? null);
+          menu.targetProps.onContextMenu(e);
+        }}
+        onKeyDown={(e) => {
+          const el = eventAt(e.target);
+          if (el === null || !((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu')) return;
+          e.preventDefault();
+          setMenuFor(el.dataset.entryId ?? null);
+          menu.openFor(el);
+        }}
+      >
+        {body}
+      </div>
+      {menu.menu}
       <span aria-live="polite" style={{ position: 'absolute', insetInlineStart: -9999 }}>
         {moveHint === null ? '' : `Move ${moveHint}: use the details panel to set a new time.`}
       </span>

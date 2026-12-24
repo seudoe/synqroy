@@ -1,12 +1,19 @@
 import react from '@vitejs/plugin-react';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 
 const here = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
 
+/** The desktop app's version: one number for both, bumped in one place. */
+const version = (
+  JSON.parse(readFileSync(here('../desktop/package.json'), 'utf8')) as { version: string }
+).version;
+
 /** The web app, built to `dist`, which the Synqroy server serves. */
 export default defineConfig({
   plugins: [react()],
+  define: { __SYNQROY_VERSION__: JSON.stringify(version) },
   resolve: {
     conditions: ['@synqroy/source'],
     // The shared data rules were written for Node; these are the browser's versions.

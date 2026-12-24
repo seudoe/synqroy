@@ -73,6 +73,7 @@ export const EventBlock = memo(function EventBlock({
         className={cx(styles.block, className)}
         data-size={size}
         data-key={focusKey}
+        data-entry-id={entry.id}
         data-selected={isSelected || undefined}
         data-dragging={isDragging || undefined}
         data-continues-before={continuesBefore || undefined}

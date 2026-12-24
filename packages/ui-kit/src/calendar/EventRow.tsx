@@ -56,6 +56,7 @@ export const EventRow = memo(function EventRow({
         type="button"
         className={cx(styles.row, className)}
         data-key={focusKey}
+        data-entry-id={entry.id}
         data-selected={isSelected || undefined}
         data-past={isPast || undefined}
         {...entryStateAttributes(entry)}

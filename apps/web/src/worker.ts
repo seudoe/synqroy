@@ -5,6 +5,7 @@ import { handleCall } from '@synqroy/app/data/rpc';
 import { DataService } from '@synqroy/app/data/service';
 import { prepare } from './platform/db.js';
 import type { FromWorker, ToWorker } from './protocol.js';
+import { APP_VERSION } from './version.js';
 
 let handlers: Record<string, Handler> = {};
 const send = (message: FromWorker): void => {
@@ -23,7 +24,7 @@ addEventListener('message', (e: MessageEvent<ToWorker>) => {
       await prepare();
       const service = new DataService({
         dir: '/synqroy',
-        appVersion: '0.0.0',
+        appVersion: APP_VERSION,
         platform: 'web',
         systemZone: message.zone,
         onChange: (batch) => {
