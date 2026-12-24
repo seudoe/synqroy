@@ -46,6 +46,7 @@
   "explorer.hide": "Hide from lists",
   "explorer.trashAction": "Move to trash",
   "explorer.trashMany": "Move {count} items to trash",
+  "explorer.trashManyDirs": "Move {count} folders to trash",
   "explorer.open": "Open",
   "editor.group.basics": "Basics",
   "editor.group.when": "When",

@@ -139,6 +139,34 @@ export async function deleteDirectory(id: string): Promise<void> {
   }
 }
 
+/**
+ * Moves several folders to the Trash. A folder whose parent is chosen too goes with that parent,
+ * so it is left out here (asking for it again would fail, as it is already gone).
+ */
+export async function deleteDirectories(
+  ids: readonly string[],
+  parentOf: (id: string) => string | null | undefined,
+): Promise<void> {
+  const chosen = new Set(ids);
+  const hasChosenParent = (id: string): boolean => {
+    for (let p = parentOf(id); p !== null && p !== undefined; p = parentOf(p)) {
+      if (chosen.has(p)) return true;
+    }
+    return false;
+  };
+  const top = ids.filter((id) => !hasChosenParent(id));
+  if (top.length === 1 && top[0] !== undefined) return deleteDirectory(top[0]);
+  let done = 0;
+  for (const id of top) {
+    const r = await attempt(
+      () => unwrap(api.directories.delete({ id })),
+      'Could not delete the directory',
+    );
+    if (r !== undefined) done++;
+  }
+  if (done > 0) notify({ title: `${String(done)} folders moved to trash` });
+}
+
 export async function restoreDirectory(id: string): Promise<void> {
   await attempt(() => unwrap(api.directories.restore({ id })), 'Could not restore the directory');
 }

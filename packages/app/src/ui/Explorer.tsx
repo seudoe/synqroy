@@ -15,6 +15,7 @@ import {
 import type { ItemRow } from '../ipc/index.js';
 import {
   createDirectory,
+  deleteDirectories,
   deleteDirectory,
   deleteItems,
   moveDirectory,
@@ -221,6 +222,16 @@ export function DirectoriesView({ viewer }: { readonly viewer: Viewer }): ReactN
 
   const menuFor = (ids: readonly string[]): MenuEntry[] => {
     const onlyDir = ids.length === 1 && dirById.has(ids[0] ?? '');
+    if (ids.length > 1 && ids.every((id) => dirById.has(id))) {
+      // Several folders: the only thing that makes sense for all of them at once.
+      return [
+        {
+          id: 'delete-items',
+          label: t('explorer.trashManyDirs', { count: ids.length }),
+          icon: 'trash',
+        },
+      ];
+    }
     if (onlyDir) {
       return [
         { id: 'new-item', label: t('explorer.newItemHere'), icon: 'plus' },
@@ -281,9 +292,19 @@ export function DirectoriesView({ viewer }: { readonly viewer: Viewer }): ReactN
         ui.set({ explorerSelection: new Set(), folder: null });
         void deleteDirectory(id);
         break;
-      case 'delete-items':
-        void deleteItems(ids);
+      case 'delete-items': {
+        // The selection can hold folders and events; each goes to the Trash its own way.
+        const dirIds = ids.filter((x) => dirById.has(x));
+        const itemIds = ids.filter((x) => !dirById.has(x));
+        void (async () => {
+          if (itemIds.length > 0) await deleteItems(itemIds);
+          if (dirIds.length > 0) {
+            ui.set({ explorerSelection: new Set(), folder: null });
+            await deleteDirectories(dirIds, (x) => dirById.get(x)?.parentId);
+          }
+        })();
         break;
+      }
       case 'open':
         ui.select(id);
         break;
