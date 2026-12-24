@@ -62,8 +62,8 @@ describe('engine', () => {
     expect(await local.pending(1)).toEqual([]);
   });
 
-  it('sends in batches of 500, then applies every page at once', async () => {
-    const { local, seen } = store(Array.from({ length: 501 }, (_, n) => op(n)));
+  it('sends in batches of 50, then applies every page at once', async () => {
+    const { local, seen } = store(Array.from({ length: 120 }, (_, n) => op(n)));
     const summary = await syncOnce(local, {
       push: accept,
       pull: (cursor) =>
@@ -73,7 +73,7 @@ describe('engine', () => {
             : { changes: [change(9)], conflicts: [], nextCursor: 9, hasMore: false },
         ),
     });
-    expect(summary).toMatchObject({ pushed: 501, rejected: 2, pulled: 2 });
+    expect(summary).toMatchObject({ pushed: 120, rejected: 3, pulled: 2 });
     expect(seen.applied).toHaveLength(1);
     expect(seen.applied[0]?.nextCursor).toBe(9);
   });

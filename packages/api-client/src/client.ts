@@ -192,6 +192,19 @@ export interface ClientOptions {
   readonly timeoutMs?: number;
 }
 
+/** Says in a few words why a request never got an answer, so a person can tell the causes apart. */
+function why(e: unknown): string {
+  if (e instanceof Error) {
+    if (e.name === 'TimeoutError') return 'no answer in time';
+    if (e.name === 'AbortError') return 'stopped';
+    const cause = (e as { cause?: { code?: unknown; message?: unknown } }).cause;
+    if (typeof cause?.code === 'string') return cause.code;
+    if (typeof cause?.message === 'string') return cause.message;
+    return e.message;
+  }
+  return 'unknown';
+}
+
 // eslint-disable-next-line @typescript-eslint/explicit-module-boundary-types -- ApiClient is derived from this
 export function createApiClient(options: ClientOptions) {
   const send = options.fetch ?? fetch;
@@ -220,8 +233,8 @@ export function createApiClient(options: ClientOptions) {
         signal: signal ?? AbortSignal.timeout(options.timeoutMs ?? 30_000),
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
-    } catch {
-      throw new ApiError(0, 'OFFLINE', 'The server could not be reached.');
+    } catch (e) {
+      throw new ApiError(0, 'OFFLINE', `The server could not be reached (${why(e)}).`);
     }
     if (response.ok) return response;
     const parsed = ErrorBody.safeParse(await response.json().catch(() => undefined));

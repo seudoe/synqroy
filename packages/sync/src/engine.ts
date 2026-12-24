@@ -4,7 +4,6 @@
  */
 import type { Operation } from '@synqroy/core';
 import {
-  MAX_OPS_PER_PUSH,
   MAX_PUSH_BYTES,
   type Change,
   type Conflict,
@@ -40,6 +39,9 @@ export interface SyncSummary {
 }
 
 /** Cuts the next batch to the server's limits (always at least one operation). */
+/** Changes sent per request: small, so each answer comes quickly and progress is kept. */
+const PUSH_BATCH = 50;
+
 export function nextBatch(ops: readonly Operation[]): Operation[] {
   const batch: Operation[] = [];
   let size = 0;
@@ -58,7 +60,7 @@ const tooBig = (op: Operation): boolean =>
 export async function syncOnce(store: LocalStore, server: Transport): Promise<SyncSummary> {
   const summary: SyncSummary = { pushed: 0, pulled: 0, rejected: 0, conflicts: 0 };
   for (;;) {
-    const batch = nextBatch(await store.pending(MAX_OPS_PER_PUSH));
+    const batch = nextBatch(await store.pending(PUSH_BATCH));
     if (batch.length === 0) break;
     // A change no server request can carry is set aside, or it would hold up everything behind it.
     const results: readonly PushResult[] = batch.some(tooBig)

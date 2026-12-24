@@ -149,6 +149,8 @@ export class AccountController {
     return createApiClient({
       baseUrl: server,
       token: () => this.token(),
+      // A push of many changes can take a while on a server that was asleep.
+      timeoutMs: 120_000,
       ...(this.deps.fetch === undefined ? {} : { fetch: this.deps.fetch }),
     });
   }

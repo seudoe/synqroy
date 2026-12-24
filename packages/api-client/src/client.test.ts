@@ -36,6 +36,15 @@ describe('api client', () => {
       throw new Error('down');
     }, 't');
     await expect(offline.api.account()).rejects.toMatchObject({ status: 0, code: 'OFFLINE' });
+    await expect(offline.api.account()).rejects.toThrow('could not be reached (down)');
+    const refusedHost = client(() => {
+      throw new TypeError('fetch failed', { cause: { code: 'ECONNREFUSED' } });
+    }, 't');
+    await expect(refusedHost.api.account()).rejects.toThrow('(ECONNREFUSED)');
+    const slow = client(() => {
+      throw new DOMException('timed out', 'TimeoutError');
+    }, 't');
+    await expect(slow.api.account()).rejects.toThrow('(no answer in time)');
     await expect(client(() => reply({})).api.devices()).rejects.toBeInstanceOf(ApiError);
   });
 
