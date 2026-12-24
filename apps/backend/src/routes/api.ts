@@ -124,6 +124,11 @@ export function apiRoutes(deps: Deps): Hono<Env> {
   });
 
   // ---- sync -------------------------------------------------------------------------------------
+  // Deletes what the account has synced; every device then starts again from the server.
+  app.post('/sync/reset', async (c) => {
+    await c.var.user.resetData();
+    return c.json({ ok: true });
+  });
   app.post('/sync/push', maxBody(MAX_PUSH_BYTES), async (c) => {
     const { ops } = await jsonBody(c, PushRequestSchema);
     const results = await push(c.var.user, c.var.session.deviceId, ops, now());

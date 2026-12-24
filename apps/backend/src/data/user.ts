@@ -316,6 +316,28 @@ export function records(db: Db, userId: string) {
       );
     },
 
+    /**
+     * Removes everything this account has synced, and makes every device start again: the counters
+     * move past what any device holds, so its next pull is answered "start again" and it drops
+     * its copy. The sign-in, devices and installed extensions stay.
+     */
+    async resetData(): Promise<void> {
+      await db.transaction(
+        async (tx) => {
+          const { seq } = await records(tx, userId).cursor();
+          for (const table of ['sync_entities', 'sync_ops', 'sync_aliases', 'conflicts']) {
+            await tx.run(`DELETE FROM ${table} WHERE user_id = ?`, [userId]);
+          }
+          await tx.run(
+            `INSERT INTO sync_state(user_id, seq, pruned_seq) VALUES (?, ?, ?)
+             ON CONFLICT(user_id) DO UPDATE SET seq = excluded.seq, pruned_seq = excluded.pruned_seq`,
+            [userId, seq + 1, seq + 1],
+          );
+        },
+        { lock: `user:${userId}` },
+      );
+    },
+
     // ---- what is coming up --------------------------------------------------------------------
     /**
      * Single events and tasks that start between `from` and `to`, soonest first. Repeating ones are

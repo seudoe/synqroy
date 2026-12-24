@@ -24,6 +24,20 @@ const push = (d: Device, ops: unknown[]) =>
 const pull = async (d: Device, cursor = 0) =>
   (await d.call<PullPage>('GET', `/v1/sync/pull?cursor=${String(cursor)}`)).body;
 
+describe('resetting an accounts data', () => {
+  it('empties the account and tells a device that was caught up to start again', async () => {
+    const a = await s.signIn('reset@example.com');
+    await push(a, [builder().createItem(item())]);
+    const before = await pull(a);
+    expect(before.changes.length).toBeGreaterThan(0);
+    expect((await a.call('POST', '/v1/sync/reset')).status).toBe(200);
+    // Even a device that held everything is told to start again, not given an empty page.
+    const stale = await a.call('GET', `/v1/sync/pull?cursor=${String(before.nextCursor)}`);
+    expect(stale.status).toBe(409);
+    expect((await pull(a)).changes).toEqual([]);
+  });
+});
+
 describe('sign-in', () => {
   it('gives tokens once per code and only with the right verifier', async () => {
     const grant = await s.authorize('flow@example.com');

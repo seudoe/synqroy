@@ -362,6 +362,9 @@ export function createApiClient(options: ClientOptions) {
     removeDevice: (id: string, wipe: boolean) =>
       done('DELETE', `/v1/devices/${encodeURIComponent(id)}?wipe=${String(wipe)}`),
 
+    /** Deletes what the account has synced; every device then starts again from the server. */
+    resetData: (): Promise<void> => done('POST', '/v1/sync/reset'),
+
     /** The sync answers are typed by the caller (`@synqroy/sync`), which validates entities. */
     push: async (ops: readonly unknown[]): Promise<unknown[]> =>
       (await json(z.object({ results: z.array(z.unknown()) }), 'POST', '/v1/sync/push', { ops }))
