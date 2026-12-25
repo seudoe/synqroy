@@ -5,8 +5,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { activate } from '../../src/extension.js';
 import { HOLIDAYS, NATIONWIDE_COUNT, select, type Filters } from '../../src/filter.js';
 
-const TAB = 'synqroy.indian-holidays.filters';
-const PAGE = 'synqroy.indian-holidays.main';
+const TAB = 'usen.indian-holidays.filters';
+const PAGE = 'usen.indian-holidays.main';
 
 /** The manifest of version 1 had a folder of its own and made ordinary events in it. */
 function version1Manifest(): Record<string, unknown> {
@@ -124,7 +124,7 @@ describe('indian holidays', () => {
 
   it('opens the page from a command and from the tab', async () => {
     const t = await start();
-    await t.m.host.commands.execute('synqroy.indian-holidays.open');
+    await t.m.host.commands.execute('usen.indian-holidays.open');
     await t.m.host.views.send(TAB, { type: 'open' });
     await t.m.host.idle();
     expect(t.m.host.rpcLog.filter((c) => c.method === 'views.reveal').length).toBe(2);
@@ -133,7 +133,7 @@ describe('indian holidays', () => {
   it('puts the holidays back on "Update now"', async () => {
     const t = await start();
     const before = t.asked().length;
-    await t.m.host.commands.execute('synqroy.indian-holidays.sync');
+    await t.m.host.commands.execute('usen.indian-holidays.sync');
     expect(t.asked().length).toBe(before + 1);
   });
 

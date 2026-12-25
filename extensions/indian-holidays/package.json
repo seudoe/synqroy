@@ -1,6 +1,6 @@
 {
   "name": "@synqroy/ext-indian-holidays",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "First-party extension: Indian public holidays and festivals, filtered by state and type.",
   "private": true,
   "type": "module",

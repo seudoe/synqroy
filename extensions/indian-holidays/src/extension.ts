@@ -24,7 +24,7 @@ import {
   type Option,
 } from './filter.js';
 
-const ID = 'synqroy.indian-holidays';
+const ID = 'usen.indian-holidays';
 const TAB = `${ID}.filters`;
 const PAGE = `${ID}.main`;
 const COLLECTION = 'india';
@@ -225,11 +225,11 @@ export function activate(ctx: ExtensionContext): void {
   };
 
   ctx.subscriptions.push(
-    ctx.api.commands.register('synqroy.indian-holidays.open', async () => {
+    ctx.api.commands.register('usen.indian-holidays.open', async () => {
       await ctx.api.views.reveal(PAGE);
       await serial(show);
     }),
-    ctx.api.commands.register('synqroy.indian-holidays.sync', () => receive({ type: 'refresh' })),
+    ctx.api.commands.register('usen.indian-holidays.sync', () => receive({ type: 'refresh' })),
     ctx.api.views.onDidReceiveMessage(TAB, receive),
     ctx.api.views.onDidReceiveMessage(PAGE, receive),
   );

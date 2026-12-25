@@ -1,8 +1,8 @@
 {
   "manifestVersion": 1,
-  "id": "synqroy.indian-holidays",
+  "id": "usen.indian-holidays",
   "displayName": "Indian Holidays",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Public holidays and festivals of India for 2026 and 2027. Filter by state, kind and type.",
   "icon": "assets/icon.png",
   "license": "UNLICENSED",
@@ -26,34 +26,34 @@
   "activationEvents": [
     "onInstall",
     "onUpgrade",
-    "onCommand:synqroy.indian-holidays.sync",
-    "onCommand:synqroy.indian-holidays.open",
-    "onView:synqroy.indian-holidays.main",
-    "onView:synqroy.indian-holidays.filters"
+    "onCommand:usen.indian-holidays.sync",
+    "onCommand:usen.indian-holidays.open",
+    "onView:usen.indian-holidays.main",
+    "onView:usen.indian-holidays.filters"
   ],
   "contributes": {
     "places": [{ "id": "indian-holidays", "title": "Indian Holidays", "color": "auto" }],
     "commands": [
       {
-        "id": "synqroy.indian-holidays.open",
+        "id": "usen.indian-holidays.open",
         "category": "Indian Holidays",
         "title": "Open holidays"
       },
       {
-        "id": "synqroy.indian-holidays.sync",
+        "id": "usen.indian-holidays.sync",
         "category": "Indian Holidays",
         "title": "Update now"
       }
     ],
     "views": [
       {
-        "id": "synqroy.indian-holidays.main",
+        "id": "usen.indian-holidays.main",
         "title": "Indian Holidays",
         "location": "main",
         "entry": "dist/ui/index.html"
       },
       {
-        "id": "synqroy.indian-holidays.filters",
+        "id": "usen.indian-holidays.filters",
         "title": "Indian Holidays",
         "location": "sidebar",
         "entry": "dist/ui/index.html",
@@ -62,13 +62,13 @@
     ],
     "statusBar": [
       {
-        "id": "synqroy.indian-holidays.holidays",
+        "id": "usen.indian-holidays.holidays",
         "text": "Holidays",
-        "command": "synqroy.indian-holidays.open"
+        "command": "usen.indian-holidays.open"
       }
     ],
     "activityBar": {
-      "id": "synqroy.indian-holidays.bar",
+      "id": "usen.indian-holidays.bar",
       "title": "Indian Holidays",
       "icon": "assets/tab.svg"
     }

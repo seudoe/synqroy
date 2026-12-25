@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.1
+
+- The publisher is now `usen`: the extension id and every command and view id start with `usen.indian-holidays`.
+
 ## 2.0.0
 
 - New Indian Holidays tab with filters for state or territory, kind and type, and a full list by month.
