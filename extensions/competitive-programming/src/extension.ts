@@ -2,7 +2,13 @@
  * Programming contests as provided events: only this extension can change them. Each site is its
  * own collection, so one site being down leaves the others, and its own events, as they were.
  */
-import { isSynqroyError, time, type ExtensionContext, type ProvidedEvent } from 'synqroy/sdk';
+import {
+  isSynqroyError,
+  time,
+  withRetry,
+  type ExtensionContext,
+  type ProvidedEvent,
+} from 'synqroy/sdk';
 import { NAMES, SITES, upcoming, type Contest, type Site } from './sites.js';
 
 const VIEW = 'usen.competitive-programming.main';
@@ -41,10 +47,56 @@ function eventFor(
 const seen = async (ctx: ExtensionContext, site: Site): Promise<Contest[] | undefined> =>
   (await ctx.api.storage.local.get<Contest[]>(`seen:${site}`)) ?? undefined;
 
+/**
+ * The contests you took part in are yours, not this computer's: they are kept with your account,
+ * one small value per contest, so a new install, another device or the web has them too. The
+ * lists of upcoming contests stay on the device, they are fetched again anyway.
+ */
+const TOOK = 'participated:';
+const tookKey = (c: { site: Site; id: string }): string => `${TOOK}${c.site}:${c.id}`;
+
+const migrated = new WeakSet<ExtensionContext>();
+
+async function readMine(ctx: ExtensionContext): Promise<Participated[]> {
+  if (!migrated.has(ctx)) {
+    // The list used to be one value on this device only: move it to the account, once.
+    migrated.add(ctx);
+    const old = await ctx.api.storage.local.get<Participated[]>('participated');
+    if (old !== null) {
+      const have = await ctx.api.storage.synced.entries(TOOK);
+      for (const c of old) {
+        if (!(tookKey(c) in have)) {
+          await withRetry(() => ctx.api.storage.synced.set(tookKey(c), c), { retries: 6 });
+        }
+      }
+      await ctx.api.storage.local.delete('participated');
+    }
+  }
+  return Object.values(await ctx.api.storage.synced.entries<Participated>(TOOK));
+}
+
+/** Saves only what differs from `before`, and forgets what is no longer in `after`. */
+async function writeMine(
+  ctx: ExtensionContext,
+  before: readonly Participated[],
+  after: readonly Participated[],
+): Promise<void> {
+  const keep = new Set(after.map(tookKey));
+  for (const c of before) {
+    if (keep.has(tookKey(c))) continue;
+    await withRetry(() => ctx.api.storage.synced.delete(tookKey(c)), { retries: 6 });
+  }
+  const was = new Map(before.map((c) => [tookKey(c), JSON.stringify(c)]));
+  for (const c of after) {
+    if (was.get(tookKey(c)) === JSON.stringify(c)) continue;
+    await withRetry(() => ctx.api.storage.synced.set(tookKey(c), c), { retries: 6 });
+  }
+}
+
 /** Everything a redraw needs, read once: the app limits how often an extension may ask. */
 async function read(ctx: ExtensionContext) {
   const settings = await ctx.api.settings.getAll();
-  const mine = (await ctx.api.storage.local.get<Participated[]>('participated')) ?? [];
+  const mine = await readMine(ctx);
   const listed: Partial<Record<Site, Contest[]>> = {};
   for (const site of SITES) {
     const found = await seen(ctx, site);
@@ -241,13 +293,14 @@ export type Request =
 
 async function mark(ctx: ExtensionContext, site: Site, id: string, took: boolean): Promise<void> {
   const state = await read(ctx);
+  const before = state.mine;
   const rest = state.mine.filter((c) => c.site !== site || c.id !== id);
   const found =
     state.mine.find((c) => c.site === site && c.id === id) ??
     state.listed[site]?.find((c) => c.id === id);
   if (found === undefined) return;
   state.mine = took ? [...rest, { ...found, site }] : rest;
-  await ctx.api.storage.local.set('participated', state.mine);
+  await writeMine(ctx, before, state.mine);
   await publish(ctx, site, state);
 }
 
@@ -320,6 +373,10 @@ export function activate(ctx: ExtensionContext): void {
     ctx.api.commands.register('usen.competitive-programming.sync', update),
     ctx.api.scheduler.onJob('refresh', run),
     ctx.api.settings.onDidChange(() => {
+      apply().catch(report);
+    }),
+    // The contests you took part in arrived from another device, or came back with a sign-in.
+    ctx.api.storage.synced.onDidChange(() => {
       apply().catch(report);
     }),
     ctx.api.views.onDidReceiveMessage(VIEW, receive),

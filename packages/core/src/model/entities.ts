@@ -13,6 +13,7 @@ import {
   InstallationIdSchema,
   InstantSchema,
   ItemIdSchema,
+  JsonValueSchema,
   SavedViewIdSchema,
   UserIdSchema,
   VirtualFolderIdSchema,
@@ -109,6 +110,23 @@ export const OverlaySchema = z
   })
   .strict();
 export type Overlay = z.infer<typeof OverlaySchema>;
+
+/**
+ * One value an extension saved on the person's behalf (`storage.synced`). It belongs to the
+ * account, not to a device, so it travels with the calendar and survives a sign-out.
+ */
+export const ExtDataSchema = z
+  .object({
+    extId: z
+      .string()
+      .min(1)
+      .max(200)
+      .regex(/^[^|]+$/),
+    key: z.string().min(1).max(256),
+    value: JsonValueSchema,
+  })
+  .strict();
+export type ExtData = z.infer<typeof ExtDataSchema>;
 
 /**
  * An alert is a rule attached to an item (decision A6). A negative relative offset fires before

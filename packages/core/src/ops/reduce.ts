@@ -1,11 +1,12 @@
 import { domainError, err, ok, type DomainError, type Result } from '../result/result.js';
-import type { Alert, Directory, Overlay, TrackerLink } from '../model/entities.js';
+import type { Alert, Directory, ExtData, Overlay, TrackerLink } from '../model/entities.js';
 import type { Item, RecurrenceException } from '../model/item.js';
 import type { Grant } from '../model/principal.js';
 import type { DirectoryId, ItemId } from '../ids/ids.js';
 import {
   exceptionKey,
   overlayKey,
+  extDataKey,
   trackerLinkKey,
   type CascadePayload,
   type FieldPatch,
@@ -23,6 +24,7 @@ interface Mutable {
   grants: Map<string, Grant>;
   trackerLinks: Map<string, TrackerLink>;
   overlays: Map<string, Overlay>;
+  extData: Map<string, ExtData>;
 }
 
 const clone = (s: OpsState): Mutable => ({
@@ -33,6 +35,7 @@ const clone = (s: OpsState): Mutable => ({
   grants: new Map(s.grants),
   trackerLinks: new Map(s.trackerLinks),
   overlays: new Map(s.overlays),
+  extData: new Map(s.extData),
 });
 
 const missing = (what: string, id: string): OpError =>
@@ -201,6 +204,12 @@ function applyInPlace(s: Mutable, op: Operation): OpError | undefined {
       return undefined;
     case 'overlay.remove':
       s.overlays.delete(overlayKey(op.payload.entity));
+      return undefined;
+    case 'extData.set':
+      s.extData.set(extDataKey(op.payload.after), op.payload.after);
+      return undefined;
+    case 'extData.remove':
+      s.extData.delete(extDataKey(op.payload.entity));
       return undefined;
   }
 }

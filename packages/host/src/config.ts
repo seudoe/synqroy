@@ -1,3 +1,5 @@
+import { limits } from '@synqroy/core';
+
 /** Every extension limit in one object (prompt 05 §5.5). The runtime monitor shows these. */
 export interface ExtensionLimits {
   readonly activateTimeoutMs: number;
@@ -58,7 +60,7 @@ export const DEFAULT_LIMITS: ExtensionLimits = {
   maxUpsertMany: 2000,
   kvValueBytes: 256 * 1024,
   kvTotalLocalBytes: 5 * 1024 * 1024,
-  kvTotalSyncedBytes: 100 * 1024,
+  kvTotalSyncedBytes: limits.extDataPerExtensionMaxBytes,
   secretValueBytes: 16 * 1024,
   quarantineCrashes: 3,
   quarantineWindowMs: 10 * 60_000,

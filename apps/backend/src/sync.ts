@@ -1,6 +1,13 @@
 /** Server side of sync (prompt 08 §5): apply a device's changes, hand out what is new. */
 import { log } from './log.js';
-import type { Directory, EntityType, Item, Operation } from '@synqroy/core';
+import {
+  limits,
+  type Directory,
+  type EntityType,
+  type ExtData,
+  type Item,
+  type Operation,
+} from '@synqroy/core';
 import {
   type Change,
   mergeOp,
@@ -108,6 +115,31 @@ export async function merged(lookups: Lookups, op: Operation): Promise<Merged> {
   }
 }
 
+/** The JSON text adds a little to what a device counts, so the server allows that much more. */
+const SERVER_MARGIN = 1.25;
+
+/** Why a save for an extension cannot be kept, or undefined. The device checks first; this is the guard. */
+async function extDataProblem(
+  user: UserRecords,
+  writes: readonly { type: EntityType; key: string; entity: object | null }[],
+): Promise<string | undefined> {
+  for (const w of writes) {
+    if (w.type !== 'extData' || w.entity === null) continue;
+    const e = w.entity as ExtData;
+    const size = Buffer.byteLength(JSON.stringify(e.value)) + Buffer.byteLength(e.key);
+    if (size > limits.extDataValueMaxBytes * SERVER_MARGIN)
+      return 'That value is too large to keep.';
+    const mine = await user.extDataBytes(e.extId, w.key);
+    if (mine + size > limits.extDataPerExtensionMaxBytes * SERVER_MARGIN) {
+      return 'This extension has used all of the data it may keep.';
+    }
+    if ((await user.extDataBytes()) + size > limits.extDataPerAccountMaxBytes) {
+      return 'This account has used all of the extension data it may keep.';
+    }
+  }
+  return undefined;
+}
+
 async function applyOne(
   user: UserRecords,
   deviceId: string,
@@ -134,6 +166,11 @@ async function applyOne(
       code: 'VALIDATION',
       message: `The ${invalid.type} is not valid.`,
     };
+  }
+  const tooMuch =
+    outcome.status === 'rejected' ? undefined : await extDataProblem(user, outcome.writes);
+  if (tooMuch !== undefined) {
+    outcome = { status: 'rejected', writes: [], conflicts: [], code: 'QUOTA', message: tooMuch };
   }
   for (const w of outcome.writes) await user.put(w, now);
   if (outcome.alias !== undefined) await user.saveAlias(outcome.alias.from, outcome.alias.to);

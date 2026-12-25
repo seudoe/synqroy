@@ -5,6 +5,7 @@
  */
 import {
   exceptionKey,
+  extDataKey,
   overlayKey,
   stableEquals,
   trackerLinkKey,
@@ -366,6 +367,19 @@ function changeRecord(m: Merge, type: EntityType, key: string, op: Operation): M
   return m.done();
 }
 
+/**
+ * What an extension saved for the person, one value per key. The last change to arrive wins and
+ * is not a conflict: these are an extension's own notes, not something the person edited twice.
+ */
+function changeExtData(m: Merge, key: string, op: Operation): Merged {
+  const current = m.view.get('extData', key);
+  const payload = op.payload as { after?: object };
+  if (payload.after === undefined) {
+    if (current !== undefined) m.write('extData', key, null);
+  } else if (!same(current, payload.after)) m.write('extData', key, payload.after);
+  return m.done();
+}
+
 function reject(code: string, message: string): Merged {
   return { status: 'rejected', writes: [], conflicts: [], code, message };
 }
@@ -381,6 +395,8 @@ function recordKey(op: Operation): string {
       return trackerLinkKey(value);
     case 'overlay':
       return overlayKey(value);
+    case 'extData':
+      return extDataKey(value);
     case 'item':
     case 'directory':
     case 'alert':
@@ -417,5 +433,8 @@ export function mergeOp(view: SyncView, op: Operation): Merged {
     case 'overlay.upsert':
     case 'overlay.remove':
       return changeRecord(m, op.entity.type, recordKey(op), op);
+    case 'extData.set':
+    case 'extData.remove':
+      return changeExtData(m, recordKey(op), op);
   }
 }

@@ -5,6 +5,7 @@
 import {
   AlertSchema,
   DirectorySchema,
+  ExtDataSchema,
   GrantSchema,
   ItemSchema,
   OverlaySchema,
@@ -26,6 +27,7 @@ const SCHEMAS: Record<EntityType, z.ZodType> = {
   grant: GrantSchema,
   trackerLink: TrackerLinkSchema,
   overlay: OverlaySchema,
+  extData: ExtDataSchema,
 };
 
 export const isValidEntity = (type: EntityType, entity: object): boolean =>
@@ -119,7 +121,8 @@ export function records(db: Db, userId: string) {
 
   const put = async (w: Write, now: number): Promise<void> => {
     const e = w.entity as
-      (Partial<Item> & { source?: { extensionId?: string; externalId?: string } }) | null;
+      | (Partial<Item> & { source?: { extensionId?: string; externalId?: string }; extId?: string })
+      | null;
     await run(
       `INSERT INTO sync_entities(user_id, type, key, json, seq, directory_id, ext_id, external_id, changed_at)
        VALUES (?,?,?,?,?,?,?,?,?)
@@ -131,7 +134,7 @@ export function records(db: Db, userId: string) {
       e === null ? null : JSON.stringify(e),
       await nextSeq(),
       e?.directoryId ?? null,
-      e?.source?.extensionId ?? null,
+      e?.source?.extensionId ?? e?.extId ?? null,
       e?.source?.externalId ?? null,
       now,
     );
@@ -193,6 +196,23 @@ export function records(db: Db, userId: string) {
     // ---- sync ---------------------------------------------------------------------------------
     lookups,
     put,
+    /**
+     * Bytes of what extensions saved for this account: one extension's (leaving out one key, the
+     * one being replaced), or all of them.
+     */
+    async extDataBytes(extId?: string, exceptKey?: string): Promise<number> {
+      const r =
+        extId === undefined
+          ? await get(
+              "SELECT COALESCE(SUM(LENGTH(json)), 0) AS n FROM sync_entities WHERE user_id = ? AND type = 'extData' AND json IS NOT NULL",
+            )
+          : await get(
+              "SELECT COALESCE(SUM(LENGTH(json)), 0) AS n FROM sync_entities WHERE user_id = ? AND type = 'extData' AND json IS NOT NULL AND ext_id = ? AND key <> ?",
+              extId,
+              exceptKey ?? '',
+            );
+      return Number(r?.n ?? 0);
+    },
     /** Re-sends an entity so a device whose change was refused gets the true state again. */
     async resend(type: EntityType, key: string): Promise<void> {
       const exists = await get(

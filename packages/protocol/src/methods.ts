@@ -69,6 +69,12 @@ const storageMethods = (ns: 'local' | 'synced'): Record<string, MethodDef> => ({
   }),
   [`storage.${ns}.delete`]: def(z.object({ key }).strict(), ['storage'], 'write', { view: true }),
   [`storage.${ns}.keys`]: def(none, ['storage'], 'read', { view: true }),
+  [`storage.${ns}.entries`]: {
+    ...def(z.object({ prefix: z.string().max(256).optional() }).strict(), ['storage'], 'read', {
+      view: true,
+    }),
+    since: '1.2.0',
+  },
   [`storage.${ns}.clear`]: def(none, ['storage'], 'write'),
 });
 

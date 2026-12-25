@@ -1953,3 +1953,23 @@ wipe lookup passed the user id twice (`all` already adds it).
 
 **Left.** Not tried in the running installer. The production reset needs the owner's confirmation: install 0.7.0 first,
 then dry run, then `--apply`. Web has no local account by design.
+
+## Extension data that follows the account
+
+**Idea.** An extension does not get a database; it saves data on behalf of the person. `storage.synced` was named in
+the API but nothing sent it to the server, so Unstop's "joined" and Competitive Programming's "participated" lists were
+lost when a signed-out device's copy was removed.
+
+**Built.**
+
+- New synced record `extData` (`extId`, `key`, `value`), operations `extData.set` / `extData.remove`, last write wins per
+  key with no conflict records. Stored on the device in `extension_kv` (scope `synced`); queued for the server only
+  when signed in; joining an account queues all of it; `link replace` and wipe drop it. The server stores it with the
+  rest of the account's data and refuses a value over 256 KB, an extension over 512 KB (x1.25 margin) or an account over 8 MB.
+- API 1.2: `storage.<local|synced>.entries(prefix?)` and `storage.synced.onDidChange` (a new `storage.changed` event,
+  sent only to the extension concerned).
+- Unstop keeps `joined:<kind>:<id>`, Competitive Programming `participated:<site>:<id>`; both move an old on-device
+  list to the account once, and redraw when data arrives. Extension versions: Unstop 1.2.0, Competitive Programming 1.7.0
+  (both need `engines.api ^1.2.0`).
+
+**Left.** The two extensions must be packaged and uploaded by the owner; lists lost before this cannot be recovered.

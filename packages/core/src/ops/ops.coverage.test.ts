@@ -47,6 +47,8 @@ const tlA = { trackerId: 't1', itemId: 'i1', n: 1 } as never;
 const tlB = { trackerId: 't1', itemId: 'i1', n: 2 } as never;
 const ovA = { userId: 'u1', itemId: 'i1', n: 1 } as never;
 const ovB = { userId: 'u1', itemId: 'i1', n: 2 } as never;
+const xdA = { extId: 'a.b', key: 'k', value: 1 } as never;
+const xdB = { extId: 'a.b', key: 'k', value: 2 } as never;
 
 describe('stableEquals', () => {
   it('compares JSON-like values deeply', () => {
@@ -92,6 +94,11 @@ describe('auxiliary entities: apply, invert, undo', () => {
       'overlay',
       (b) => [b.upsertOverlay(null, ovA), b.upsertOverlay(ovA, ovB), b.removeOverlay(ovB)],
       (s) => [...s.overlays.values()],
+    ],
+    [
+      'extData',
+      (b) => [b.setExtData(null, xdA), b.setExtData(xdA, xdB), b.removeExtData(xdB)],
+      (s) => [...s.extData.values()],
     ],
   ];
 

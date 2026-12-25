@@ -32,6 +32,14 @@ export const limits = {
   /** proposed */
   iconMaxLength: 64,
 
+  // ---- what an extension saves for the person (`storage.synced`, kept with the account) ------------
+  /** One saved value, with its key. */
+  extDataValueMaxBytes: 256 * 1024,
+  /** Everything one extension may keep for one person. */
+  extDataPerExtensionMaxBytes: 512 * 1024,
+  /** Everything all extensions may keep for one person (the server's own guard). */
+  extDataPerAccountMaxBytes: 8 * 1024 * 1024,
+
   // ---- trackers / overlays --------------------------------------------------------------------------
   trackerRoleMaxLength: 64,
   /** proposed */

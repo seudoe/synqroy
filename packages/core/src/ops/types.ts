@@ -3,7 +3,7 @@
  * (UI, extension, AI, import, sync) is an `Operation` applied through one pipeline.
  */
 import type { DeviceId, DirectoryId, ItemId, OpGroupId, OpId } from '../ids/ids.js';
-import type { Alert, Directory, Overlay, TrackerLink } from '../model/entities.js';
+import type { Alert, Directory, ExtData, Overlay, TrackerLink } from '../model/entities.js';
 import type { Item, RecurrenceException } from '../model/item.js';
 import type { Grant, Principal } from '../model/principal.js';
 import type { Instant } from '../time/time.js';
@@ -78,7 +78,7 @@ export interface CascadePayload {
 }
 
 export type EntityType =
-  'item' | 'directory' | 'exception' | 'alert' | 'grant' | 'trackerLink' | 'overlay';
+  'item' | 'directory' | 'exception' | 'alert' | 'grant' | 'trackerLink' | 'overlay' | 'extData';
 
 export interface EntityRef {
   readonly type: EntityType;
@@ -130,7 +130,9 @@ export type OperationBody =
   | { readonly kind: 'trackerLink.set'; readonly payload: Upsert<TrackerLink> }
   | { readonly kind: 'trackerLink.remove'; readonly payload: Removal<TrackerLink> }
   | { readonly kind: 'overlay.upsert'; readonly payload: Upsert<Overlay> }
-  | { readonly kind: 'overlay.remove'; readonly payload: Removal<Overlay> };
+  | { readonly kind: 'overlay.remove'; readonly payload: Removal<Overlay> }
+  | { readonly kind: 'extData.set'; readonly payload: Upsert<ExtData> }
+  | { readonly kind: 'extData.remove'; readonly payload: Removal<ExtData> };
 
 export type OperationKind = OperationBody['kind'];
 
@@ -145,6 +147,7 @@ export interface OpsState {
   readonly grants: ReadonlyMap<string, Grant>;
   readonly trackerLinks: ReadonlyMap<string, TrackerLink>;
   readonly overlays: ReadonlyMap<string, Overlay>;
+  readonly extData: ReadonlyMap<string, ExtData>;
 }
 
 export const exceptionKey = (e: Pick<RecurrenceException, 'seriesId' | 'recurrenceId'>): string =>
@@ -153,6 +156,12 @@ export const trackerLinkKey = (l: Pick<TrackerLink, 'trackerId' | 'itemId'>): st
   `${l.trackerId}|${l.itemId}`;
 export const overlayKey = (o: Pick<Overlay, 'userId' | 'itemId'>): string =>
   `${o.userId}|${o.itemId}`;
+/** `extId|key`: an extension id never holds a `|`, so the first one ends the id. */
+export const extDataKey = (d: Pick<ExtData, 'extId' | 'key'>): string => `${d.extId}|${d.key}`;
+export const splitExtDataKey = (k: string): { extId: string; key: string } => {
+  const at = k.indexOf('|');
+  return { extId: k.slice(0, at), key: k.slice(at + 1) };
+};
 
 export function emptyState(): OpsState {
   return {
@@ -163,5 +172,6 @@ export function emptyState(): OpsState {
     grants: new Map(),
     trackerLinks: new Map(),
     overlays: new Map(),
+    extData: new Map(),
   };
 }

@@ -111,7 +111,8 @@ export const CAPABILITY_INFO: Readonly<Record<Capability, CapabilityInfo>> = {
   },
   storage: {
     title: 'Store its own data',
-    description: 'Keep a small amount of its own settings and cache on this device.',
+    description:
+      'Keep a small amount of its own data: a cache on this device, and notes about you (like what you joined) that stay with your account.',
     risk: 'low',
     consent: 'store its own settings',
   },

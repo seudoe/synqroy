@@ -38,11 +38,13 @@ Every call behind `ctx.api`. "Any of" lists the capabilities that allow it.
 | `storage.local.delete`          | `storage`                                                                     | yes         |
 | `storage.local.keys`            | `storage`                                                                     | yes         |
 | `storage.local.clear`           | `storage`                                                                     | no          |
+| `storage.local.entries`         | `storage`                                                                     | yes         |
 | `storage.synced.get`            | `storage`                                                                     | yes         |
 | `storage.synced.set`            | `storage`                                                                     | yes         |
 | `storage.synced.delete`         | `storage`                                                                     | yes         |
 | `storage.synced.keys`           | `storage`                                                                     | yes         |
 | `storage.synced.clear`          | `storage`                                                                     | no          |
+| `storage.synced.entries`        | `storage`                                                                     | yes         |
 | `secrets.get`                   | `secrets`                                                                     | no          |
 | `secrets.set`                   | `secrets`                                                                     | no          |
 | `secrets.delete`                | `secrets`                                                                     | no          |

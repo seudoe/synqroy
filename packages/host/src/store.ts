@@ -211,6 +211,9 @@ export function touch(t: Touched, op: Operation): void {
     case 'overlay':
       t.overlays.add(id);
       break;
+    case 'extData':
+      // Kept in `extension_kv`, not in these tables: nothing to load for the reducer.
+      break;
   }
   if (op.kind === 'directory.delete' || op.kind === 'directory.restore') {
     for (const d of op.payload.directoryIds) t.directories.add(d);
@@ -289,7 +292,8 @@ export function loadState(db: Db, t: Touched): OpsState {
 }
 
 export interface Changed {
-  readonly type: 'item' | 'directory' | 'exception' | 'alert' | 'grant' | 'trackerLink' | 'overlay';
+  readonly type:
+    'item' | 'directory' | 'exception' | 'alert' | 'grant' | 'trackerLink' | 'overlay' | 'extData';
   readonly id: string;
   readonly kind: 'created' | 'updated' | 'deleted';
 }

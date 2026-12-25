@@ -156,6 +156,7 @@ export function runExtension(
     'permissions.changed': (p: { capabilities: never[] }) =>
       void events.permissions.fire({ capabilities: p.capabilities }),
     'settings.changed': (p: { key: string; value: unknown }) => void events.settings.fire(p),
+    'storage.changed': () => void events.storage.fire(undefined),
     'lifecycle.suspend': () => void events.suspend.fire(undefined),
     'lifecycle.resume': () => void events.resume.fire(undefined),
   };

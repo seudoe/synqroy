@@ -459,13 +459,19 @@ describe('@security extension data access (ACL in the transaction)', () => {
       fail(call(EXT, 'storage.local.set', { key: 'big', value: 'x'.repeat(300 * 1024) })),
     ).toBe('PAYLOAD_TOO_LARGE');
     let code = 'OK';
-    for (let i = 0; i < 30 && code === 'OK'; i++)
+    for (let i = 0; i < 80 && code === 'OK'; i++)
       code = fail(
         call(EXT, 'storage.synced.set', { key: `k${String(i)}`, value: 'y'.repeat(10 * 1024) }),
       );
     expect(code).toBe('QUOTA_EXCEEDED');
     svc.ext.uninstall(EXT, false);
-    expect(svc.db.all('SELECT * FROM extension_kv WHERE ext_id = ?', [EXT]).length).toBe(0);
+    // Its own cache goes; what it saved for the person stays with the account.
+    expect(
+      svc.db.all("SELECT * FROM extension_kv WHERE ext_id = ? AND scope <> 'synced'", [EXT]).length,
+    ).toBe(0);
+    expect(
+      svc.db.all("SELECT * FROM extension_kv WHERE ext_id = ? AND scope = 'synced'", [EXT]).length,
+    ).toBeGreaterThan(0);
     expect(svc.db.all('SELECT * FROM extension_kv WHERE ext_id = ?', [OTHER]).length).toBe(0);
   });
 

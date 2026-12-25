@@ -32,6 +32,7 @@ import {
   type Grant,
   type Level,
   type DirectoryId,
+  type ExtData as SavedValue,
   type Instant,
   type Item,
   type Operation,
@@ -338,9 +339,11 @@ export class ExtData {
       if (!done.ok) throw new Error(done.error.message);
     }
     this.db.immediate(() => {
-      for (const t of ['extension_kv', 'extension_secrets', 'ext_jobs', 'ext_connections']) {
+      for (const t of ['extension_secrets', 'ext_jobs', 'ext_connections']) {
         this.db.run(`DELETE FROM ${t} WHERE ext_id = ?`, [id]);
       }
+      // What it saved for the person stays with the account, so installing it again finds it.
+      this.db.run("DELETE FROM extension_kv WHERE ext_id = ? AND scope <> 'synced'", [id]);
       this.db.run('DELETE FROM installations WHERE id = ?', [id]);
       this.db.run('DELETE FROM grants WHERE json LIKE ?', [`%"installation","id":"${id}"%`]);
       this.bumpAcl();
@@ -517,7 +520,7 @@ export class ExtData {
     extId: string,
     scope: 'local' | 'synced',
     op: string,
-    p: { key?: string; value?: unknown },
+    p: { key?: string; value?: unknown; prefix?: string },
   ): ExtResult<unknown> {
     const cap = scope === 'local' ? this.limits.kvTotalLocalBytes : this.limits.kvTotalSyncedBytes;
     switch (op) {
@@ -537,16 +540,36 @@ export class ExtData {
             ])
             .map((r) => String(r.key)),
         );
+      case 'entries': {
+        // Every value at once (one call, not one per key); `prefix` keeps to the keys that start so.
+        const out: Record<string, unknown> = {};
+        for (const r of this.db.all(
+          'SELECT key, json FROM extension_kv WHERE ext_id=? AND scope=? ORDER BY key',
+          [extId, scope],
+        )) {
+          const k = String(r.key);
+          if (p.prefix === undefined || k.startsWith(p.prefix)) {
+            out[k] = JSON.parse(String(r.json)) as unknown;
+          }
+        }
+        return ok(out);
+      }
       case 'delete':
-        this.db.run('DELETE FROM extension_kv WHERE ext_id=? AND scope=? AND key=?', [
-          extId,
-          scope,
-          p.key ?? '',
-        ]);
-        return ok(null);
+        return this.db.immediate(() => {
+          if (scope === 'synced') this.syncRemoved(extId, p.key ?? '');
+          this.db.run('DELETE FROM extension_kv WHERE ext_id=? AND scope=? AND key=?', [
+            extId,
+            scope,
+            p.key ?? '',
+          ]);
+          return ok(null);
+        });
       case 'clear':
-        this.db.run('DELETE FROM extension_kv WHERE ext_id=? AND scope=?', [extId, scope]);
-        return ok(null);
+        return this.db.immediate(() => {
+          if (scope === 'synced') this.syncRemoved(extId);
+          this.db.run('DELETE FROM extension_kv WHERE ext_id=? AND scope=?', [extId, scope]);
+          return ok(null);
+        });
       case 'set': {
         const json = JSON.stringify(p.value ?? null);
         const size = Buffer.byteLength(json) + Buffer.byteLength(p.key ?? '');
@@ -561,6 +584,7 @@ export class ExtData {
           );
           if (used + size > cap)
             return err(extError('QUOTA_EXCEEDED', 'This extension has used all of its storage.'));
+          if (scope === 'synced') this.syncSet(extId, p.key ?? '', json);
           this.db.run(
             `INSERT INTO extension_kv(ext_id, scope, key, json, size) VALUES (?,?,?,?,?)
              ON CONFLICT(ext_id, scope, key) DO UPDATE SET json=excluded.json, size=excluded.size`,
@@ -573,6 +597,64 @@ export class ExtData {
         break;
     }
     return err(extError('METHOD_NOT_FOUND', 'Unknown storage method.'));
+  }
+
+  // ---- what an extension saves for the person (kept with the account) --------------------------
+  //
+  // `storage.synced` is the person's data that an extension looks after, not the extension's own:
+  // it follows the account to every device and survives a sign-out. A change is queued for the
+  // server like any other, but only once there is an account to send it to; joining one queues
+  // everything that is here (see `SyncData.link`).
+
+  private signedIn(): boolean {
+    return this.db.get('SELECT value FROM meta WHERE key = ?', ['sync_user']) !== undefined;
+  }
+
+  private queueSync(op: Operation): void {
+    this.db.run('INSERT INTO outbox(op_id, created_at, op_json) VALUES (?,?,?)', [
+      op.opId,
+      op.createdAt,
+      JSON.stringify(op),
+    ]);
+  }
+
+  private syncSet(extId: string, key: string, json: string): void {
+    if (!this.signedIn()) return;
+    const was = this.db.get(
+      "SELECT json FROM extension_kv WHERE ext_id=? AND scope='synced' AND key=?",
+      [extId, key],
+    );
+    if (was !== undefined && String(was.json) === json) return;
+    const value = JSON.parse(json) as SavedValue['value'];
+    this.queueSync(
+      this.builder({ type: 'user', id: this.userId }).setExtData(
+        was === undefined
+          ? null
+          : { extId, key, value: JSON.parse(String(was.json)) as SavedValue['value'] },
+        { extId, key, value },
+      ),
+    );
+  }
+
+  /** One key's removal, or (without `key`) every key's. */
+  private syncRemoved(extId: string, key?: string): void {
+    if (!this.signedIn()) return;
+    const rows = this.db.all(
+      key === undefined
+        ? "SELECT key, json FROM extension_kv WHERE ext_id=? AND scope='synced'"
+        : "SELECT key, json FROM extension_kv WHERE ext_id=? AND scope='synced' AND key=?",
+      key === undefined ? [extId] : [extId, key],
+    );
+    const b = this.builder({ type: 'user', id: this.userId });
+    for (const r of rows) {
+      this.queueSync(
+        b.removeExtData({
+          extId,
+          key: String(r.key),
+          value: JSON.parse(String(r.json)) as SavedValue['value'],
+        }),
+      );
+    }
   }
 
   jobs(): {

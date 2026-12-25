@@ -3,7 +3,7 @@
  * metadata and `baseRevision`s.
  */
 import type { DeviceId, DirectoryId, OpGroupId, OpId } from '../ids/ids.js';
-import type { Alert, Directory, Overlay, TrackerLink } from '../model/entities.js';
+import type { Alert, Directory, ExtData, Overlay, TrackerLink } from '../model/entities.js';
 import type { Item, RecurrenceException } from '../model/item.js';
 import type { Grant, Principal } from '../model/principal.js';
 import type { Instant } from '../time/time.js';
@@ -13,6 +13,7 @@ import {
   PATCHABLE_ITEM_FIELDS,
   exceptionKey,
   overlayKey,
+  extDataKey,
   trackerLinkKey,
   type CascadePayload,
   type DirectoryFields,
@@ -258,6 +259,18 @@ export class OpBuilder {
   removeOverlay(entity: Overlay): Operation {
     return this.make('overlay', overlayKey(entity), {
       kind: 'overlay.remove',
+      payload: { entity },
+    });
+  }
+  setExtData(before: ExtData | null, after: ExtData): Operation {
+    return this.make('extData', extDataKey(after), {
+      kind: 'extData.set',
+      payload: { before, after },
+    });
+  }
+  removeExtData(entity: ExtData): Operation {
+    return this.make('extData', extDataKey(entity), {
+      kind: 'extData.remove',
       payload: { entity },
     });
   }

@@ -9,6 +9,8 @@ export {
   emptyState,
   exceptionKey,
   overlayKey,
+  extDataKey,
+  splitExtDataKey,
   trackerLinkKey,
   type CascadePayload,
   type DirectoryField,

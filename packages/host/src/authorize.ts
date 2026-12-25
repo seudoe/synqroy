@@ -203,7 +203,10 @@ export function authorizeOps(
       case 'trackerLink.remove':
       case 'overlay.upsert':
       case 'overlay.remove':
-        // Permissions, links and overlays belong to the owner.
+      case 'extData.set':
+      case 'extData.remove':
+        // Permissions, links, overlays and saved extension data belong to the owner (an extension
+        // saves its data through `storage`, never as an operation).
         return denied('Extensions cannot change permissions, links or overlays.');
     }
   }

@@ -205,3 +205,37 @@ describe('records', () => {
     }
   });
 });
+
+describe('extension data', () => {
+  const saved = (value: unknown) => ({ extId: 'a.b', key: 'joined|1', value });
+  const at = { type: 'extData' as const, key: 'a.b|joined|1' };
+
+  it('keys a value by extension and key, however many bars the key holds', () => {
+    const merged = mergeOp(
+      account(),
+      op('extData.set', at.key, { before: null, after: saved(1) }, 'extData'),
+    );
+    expect(merged.writes).toEqual([{ ...at, entity: saved(1) }]);
+  });
+
+  it('lets the last change win without calling it a conflict', () => {
+    const view = account({ ...at, entity: saved(5) });
+    const merged = mergeOp(
+      view,
+      op('extData.set', at.key, { before: saved(1), after: saved(9) }, 'extData'),
+    );
+    expect(merged.status).toBe('applied');
+    expect(merged.conflicts).toEqual([]);
+    expect(merged.writes).toEqual([{ ...at, entity: saved(9) }]);
+  });
+
+  it('writes nothing when the value is already there, and removes', () => {
+    const view = account({ ...at, entity: saved(5) });
+    expect(
+      mergeOp(view, op('extData.set', at.key, { before: null, after: saved(5) }, 'extData')).writes,
+    ).toEqual([]);
+    expect(
+      mergeOp(view, op('extData.remove', at.key, { entity: saved(5) }, 'extData')).writes,
+    ).toEqual([{ ...at, entity: null }]);
+  });
+});

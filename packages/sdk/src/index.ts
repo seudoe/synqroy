@@ -13,7 +13,14 @@
 /** Package identifier, used by smoke tests and diagnostics. */
 export const PACKAGE_NAME = '@synqroy/sdk';
 
-export type { SynqroyApi, FetchInit, FetchResponse, KeyValueStore, MessageLevel } from './api.js';
+export type {
+  SynqroyApi,
+  FetchInit,
+  FetchResponse,
+  KeyValueStore,
+  MessageLevel,
+  SyncedStore,
+} from './api.js';
 export type { ExtensionContext, ExtensionModule } from './context.js';
 export type { Disposable, Event } from './emitter.js';
 export { SynqroyError, isSynqroyError, withRetry, type SynqroyErrorCode } from './errors.js';

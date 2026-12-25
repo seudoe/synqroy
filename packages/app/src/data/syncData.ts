@@ -5,6 +5,7 @@
 import {
   AlertSchema,
   DirectorySchema,
+  ExtDataSchema,
   GrantSchema,
   ItemSchema,
   OpBuilder,
@@ -14,7 +15,9 @@ import {
   TrackerLinkSchema,
   newOpGroupId,
   newOpId,
+  splitExtDataKey,
   type Alert,
+  type ExtData,
   type Overlay,
   type RecurrenceException,
   type TrackerLink,
@@ -47,6 +50,7 @@ const SCHEMAS: Record<EntityType, z.ZodType> = {
   grant: GrantSchema,
   trackerLink: TrackerLinkSchema,
   overlay: OverlaySchema,
+  extData: ExtDataSchema,
 };
 
 /** Where the entities that are stored whole live. */
@@ -91,6 +95,9 @@ const SYNCED_TABLES = [
   'sync_conflicts',
   'sync_problems',
 ] as const;
+
+/** What extensions saved for the person (`storage.synced`) is part of the account too. */
+const SYNCED_KV = "DELETE FROM extension_kv WHERE scope = 'synced'";
 
 /** Access given to extensions is decided on each device and never travels. */
 const stays = (type: EntityType): boolean => type === 'grant';
@@ -160,6 +167,7 @@ export class SyncData {
       this.db.exec('PRAGMA defer_foreign_keys = ON');
       if (mode === 'replace') {
         for (const table of SYNCED_TABLES) this.db.run(`DELETE FROM ${table}`);
+        this.db.run(SYNCED_KV);
       } else {
         for (const table of ['outbox', 'sync_conflicts', 'sync_problems']) {
           this.db.run(`DELETE FROM ${table}`);
@@ -245,6 +253,17 @@ export class SyncData {
     for (const o of this.records<Overlay>('overlay')) {
       if (owned(o.itemId)) queue(op.upsertOverlay(null, o));
     }
+    for (const r of this.db.all(
+      "SELECT ext_id, key, json FROM extension_kv WHERE scope = 'synced'",
+    )) {
+      queue(
+        op.setExtData(null, {
+          extId: String(r.ext_id),
+          key: String(r.key),
+          value: JSON.parse(String(r.json)) as ExtData['value'],
+        }),
+      );
+    }
   }
 
   private records<T>(type: RecordType): T[] {
@@ -326,6 +345,7 @@ export class SyncData {
     this.db.immediate(() => {
       this.db.exec('PRAGMA defer_foreign_keys = ON');
       for (const table of SYNCED_TABLES) this.db.run(`DELETE FROM ${table}`);
+      this.db.run(SYNCED_KV);
       for (const table of ['outbox', 'sync_conflicts', 'sync_problems']) {
         this.db.run(`DELETE FROM ${table}`);
       }
@@ -397,6 +417,21 @@ export class SyncData {
       }
     } else if (type === 'directory') {
       if (w.entity !== null) putDirectory(this.db, w.entity as Directory);
+    } else if (type === 'extData') {
+      const { extId, key } = splitExtDataKey(w.key);
+      if (w.entity === null) {
+        this.db.run("DELETE FROM extension_kv WHERE ext_id = ? AND scope = 'synced' AND key = ?", [
+          extId,
+          key,
+        ]);
+      } else {
+        const json = JSON.stringify((w.entity as ExtData).value);
+        this.db.run(
+          `INSERT INTO extension_kv(ext_id, scope, key, json, size) VALUES (?, 'synced', ?, ?, ?)
+           ON CONFLICT(ext_id, scope, key) DO UPDATE SET json = excluded.json, size = excluded.size`,
+          [extId, key, json, bytes(json) + bytes(key)],
+        );
+      }
     } else if (type !== 'grant') {
       const { table, keys } = RECORDS[type];
       if (w.entity === null) {
@@ -423,6 +458,16 @@ export class SyncData {
   readonly view: SyncView = {
     get: (type, key) => {
       if (type === 'grant') return undefined;
+      if (type === 'extData') {
+        const { extId, key: name } = splitExtDataKey(key);
+        const r = this.db.get(
+          "SELECT json FROM extension_kv WHERE ext_id = ? AND scope = 'synced' AND key = ?",
+          [extId, name],
+        );
+        return r === undefined
+          ? undefined
+          : { extId, key: name, value: JSON.parse(String(r.json)) as ExtData['value'] };
+      }
       const [table, keys] =
         type === 'item'
           ? ['items', ['id']]
@@ -535,6 +580,8 @@ export class SyncData {
     this.db.run('DELETE FROM sync_problems');
   }
 }
+
+const bytes = (text: string): number => new TextEncoder().encode(text).length;
 
 function same(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);

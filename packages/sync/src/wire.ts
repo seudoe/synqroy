@@ -21,6 +21,7 @@ export const ENTITY_TYPES = [
   'grant',
   'trackerLink',
   'overlay',
+  'extData',
 ] as const satisfies readonly EntityType[];
 
 export const MAX_OPS_PER_PUSH = 500;
@@ -110,6 +111,8 @@ export const OperationSchema = z.discriminatedUnion('kind', [
   op('trackerLink.remove', 'trackerLink', removal),
   op('overlay.upsert', 'overlay', upsert),
   op('overlay.remove', 'overlay', removal),
+  op('extData.set', 'extData', upsert),
+  op('extData.remove', 'extData', removal),
 ]);
 
 export function parseOperation(value: unknown): Operation | undefined {

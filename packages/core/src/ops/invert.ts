@@ -96,6 +96,12 @@ export function invertBody(op: Operation, now: OpMeta['createdAt']): OperationBo
           };
     case 'overlay.remove':
       return { kind: 'overlay.upsert', payload: { before: null, after: op.payload.entity } };
+    case 'extData.set':
+      return op.payload.before === null
+        ? { kind: 'extData.remove', payload: { entity: op.payload.after } }
+        : { kind: 'extData.set', payload: { before: op.payload.after, after: op.payload.before } };
+    case 'extData.remove':
+      return { kind: 'extData.set', payload: { before: null, after: op.payload.entity } };
     default:
       return assertNever(op);
   }

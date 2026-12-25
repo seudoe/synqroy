@@ -3,7 +3,7 @@
  * call against what the user allowed.
  */
 import type { Capability } from '@synqroy/protocol';
-import { emitter, type Disposable } from './emitter.js';
+import { emitter, type Disposable, type Event } from './emitter.js';
 import { SynqroyError } from './errors.js';
 import type { Call, CallOptions } from './rpc.js';
 import type {
@@ -50,7 +50,22 @@ export interface KeyValueStore {
   set(key: string, value: unknown): Promise<void>;
   delete(key: string): Promise<void>;
   keys(): Promise<string[]>;
+  /**
+   * Every value at once, or those whose key starts with `prefix`: one call instead of one per key.
+   * Needs extension API 1.2: use an `engines.api` of `^1.2.0`.
+   */
+  entries<V = unknown>(prefix?: string): Promise<Record<string, V>>;
   clear(): Promise<void>;
+}
+
+/**
+ * Data you look after for the person. It belongs to their account, not to this computer: it comes
+ * to every device they sign in on and survives signing out. Keep what they would miss (what they
+ * joined, what they marked), one small value per key, and keep caches in `storage.local`.
+ */
+export interface SyncedStore extends KeyValueStore {
+  /** Fires when this changed somewhere else: another device, or the person signing in. */
+  onDidChange: Event<undefined>;
 }
 
 /** Events the runtime feeds from the host. */
@@ -60,6 +75,7 @@ export function createEvents(onError: (e: unknown) => void) {
     items: emitter<{ cursor: number }>(onError),
     permissions: emitter<{ capabilities: Capability[] }>(onError),
     settings: emitter<{ key: string; value: unknown }>(onError),
+    storage: emitter<undefined>(onError),
     sessions: emitter<{ provider: string }>(onError),
     suspend: emitter<undefined>(onError),
     resume: emitter<undefined>(onError),
@@ -191,6 +207,8 @@ export function createApi(call: Call, events: Events, handlers: Handlers) {
     set: (key, value) => done(`storage.${scope}.set`, { key, value }),
     delete: (key) => done(`storage.${scope}.delete`, { key }),
     keys: () => run<string[]>(`storage.${scope}.keys`),
+    entries: <V>(prefix?: string) =>
+      run<Record<string, V>>(`storage.${scope}.entries`, prefix === undefined ? {} : { prefix }),
     clear: () => done(`storage.${scope}.clear`),
   });
 
@@ -354,7 +372,10 @@ export function createApi(call: Call, events: Events, handlers: Handlers) {
       cancel: (key: string) => done('notifications.cancel', { key }),
       list: () => run<{ key: string; at: Instant; title: string }[]>('notifications.list'),
     },
-    storage: { local: storage('local'), synced: storage('synced') },
+    storage: {
+      local: storage('local'),
+      synced: { ...storage('synced'), onDidChange: events.storage.event } satisfies SyncedStore,
+    },
     secrets: {
       get: (key: string) => run<string | null>('secrets.get', { key }),
       set: (key: string, value: string) => done('secrets.set', { key, value }),

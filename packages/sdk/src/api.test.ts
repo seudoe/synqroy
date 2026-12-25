@@ -60,6 +60,7 @@ const everything = (api: SynqroyApi): unknown[] => [
     s.set('k', 1),
     s.delete('k'),
     s.keys(),
+    s.entries('k'),
     s.clear(),
   ]),
   api.secrets.get('k'),

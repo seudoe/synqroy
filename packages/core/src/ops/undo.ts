@@ -41,6 +41,8 @@ function currentOf(state: OpsState, op: Operation): unknown {
       return state.trackerLinks.get(op.entity.id);
     case 'overlay':
       return state.overlays.get(op.entity.id);
+    case 'extData':
+      return state.extData.get(op.entity.id);
   }
 }
 
@@ -112,6 +114,7 @@ function conflictFor(op: Operation, state: OpsState): UndoConflict | undefined {
     case 'grant.set':
     case 'trackerLink.set':
     case 'overlay.upsert':
+    case 'extData.set':
       return cur === undefined
         ? missing
         : stableEquals(cur, op.payload.after)
@@ -122,6 +125,7 @@ function conflictFor(op: Operation, state: OpsState): UndoConflict | undefined {
     case 'grant.remove':
     case 'trackerLink.remove':
     case 'overlay.remove':
+    case 'extData.remove':
       return cur === undefined ? undefined : { ...base, reason: 'exists' };
   }
 }

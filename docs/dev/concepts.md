@@ -47,6 +47,20 @@ Your worker starts when something needs it and is stopped when idle. Keep state 
 not in variables. Put disposables in `ctx.subscriptions`, return from `activate` quickly, and pass
 the job's `signal` to long work.
 
+## What you save for the person
+
+`api.storage.local` stays on the device (caches, things you can fetch again). `api.storage.synced`
+belongs to the person's account: it is not a database of yours, it is data you keep on their behalf,
+so it follows them to a new install, another device and the web, and comes back after a sign-out.
+
+- One small value per thing (`joined:<id>`), not one big list: two devices that change different
+  things then merge, and the same key written twice keeps the later write.
+- `entries(prefix?)` returns every value at once; read with it instead of one `get` per key.
+- `storage.synced.onDidChange` fires when data arrived from another device or a sign-in.
+- Limits: 256 KB a value, 512 KB for your extension, 8 MB for the account. Uninstalling keeps it, so a
+  reinstall finds it again. A local account keeps it on the device only.
+- Needs extension API 1.2: set `engines.api` to `^1.2.0`.
+
 ## Network and privacy
 
 `api.network.fetch` reaches only the HTTPS origins in `network.origins`, and your manifest's

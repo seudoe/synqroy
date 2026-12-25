@@ -3,7 +3,7 @@
  * provided events, one folder for each of them, which only this extension can change. Their dates are
  * read again every 6 hours, so a round that moves on Unstop moves on your calendar.
  */
-import { isSynqroyError, type ExtensionContext, type ProvidedEvent } from 'synqroy/sdk';
+import { isSynqroyError, withRetry, type ExtensionContext, type ProvidedEvent } from 'synqroy/sdk';
 import { eventsFor, lastDate, plan, type Joined, type Planned } from './events.js';
 import {
   detail,
@@ -26,10 +26,55 @@ const DAY = 86_400;
 
 const keyOf = (j: { kind: Kind; id: number }): string => `${j.kind}:${String(j.id)}`;
 
+/**
+ * What you joined is yours, not this computer's: it is kept with your account, one small value per
+ * item, so a new install, another device or the web has it too (and two devices joining different
+ * things do not overwrite each other). Folders, reminders and the rest are rebuilt from it.
+ */
+const JOINED = 'joined:';
+
+const migrated = new WeakSet<ExtensionContext>();
+
+async function readJoined(ctx: ExtensionContext): Promise<Joined[]> {
+  if (!migrated.has(ctx)) {
+    // The list used to be one value on this device only: move it to the account, once.
+    migrated.add(ctx);
+    const old = await ctx.api.storage.local.get<Joined[]>('joined');
+    if (old !== null) {
+      const have = await ctx.api.storage.synced.entries(JOINED);
+      for (const j of old) {
+        if (!(JOINED + keyOf(j) in have)) {
+          await withRetry(() => ctx.api.storage.synced.set(JOINED + keyOf(j), j), { retries: 6 });
+        }
+      }
+      await ctx.api.storage.local.delete('joined');
+    }
+  }
+  return Object.values(await ctx.api.storage.synced.entries<Joined>(JOINED));
+}
+
+/** Saves only what differs from `before`, and forgets what is no longer in `after`. */
+async function writeJoined(
+  ctx: ExtensionContext,
+  before: readonly Joined[],
+  after: readonly Joined[],
+): Promise<void> {
+  const keep = new Set(after.map(keyOf));
+  for (const j of before) {
+    if (keep.has(keyOf(j))) continue;
+    await withRetry(() => ctx.api.storage.synced.delete(JOINED + keyOf(j)), { retries: 6 });
+  }
+  const was = new Map(before.map((j) => [keyOf(j), JSON.stringify(j)]));
+  for (const j of after) {
+    if (was.get(keyOf(j)) === JSON.stringify(j)) continue;
+    await withRetry(() => ctx.api.storage.synced.set(JOINED + keyOf(j), j), { retries: 6 });
+  }
+}
+
 /** Everything a redraw needs, read once: the app limits how often an extension may ask. */
 async function read(ctx: ExtensionContext) {
   const settings = await ctx.api.settings.getAll();
-  const joined = (await ctx.api.storage.local.get<Joined[]>('joined')) ?? [];
+  const joined = await readJoined(ctx);
   // Collections that have had events, so that an emptied one is cleared and an unused one never made.
   // Before folders were per item these were the kinds themselves, which clears the old ones too.
   const used = (await ctx.api.storage.local.get<string[]>('used')) ?? [];
@@ -216,8 +261,9 @@ async function sync(ctx: ExtensionContext): Promise<Outcome> {
       next.push(j);
     }
   }
+  const before = state.joined;
   state.joined = next;
-  await ctx.api.storage.local.set('joined', next);
+  await writeJoined(ctx, before, next);
   await publish(ctx, state);
   await remind(ctx, state);
   return { changed, failed };
@@ -436,6 +482,7 @@ export function activate(ctx: ExtensionContext): void {
 
   const join = async (kind: Kind, id: number, joining: boolean): Promise<void> => {
     const state = await read(ctx);
+    const before = state.joined;
     const key = keyOf({ kind, id });
     const rest = state.joined.filter((j) => keyOf(j) !== key);
     if (!joining) {
@@ -455,7 +502,7 @@ export function activate(ctx: ExtensionContext): void {
       }
       state.joined = [...rest, { ...known, closes, stages }];
     }
-    await ctx.api.storage.local.set('joined', state.joined);
+    await writeJoined(ctx, before, state.joined);
     await publish(ctx, state);
     await init();
   };
@@ -508,6 +555,10 @@ export function activate(ctx: ExtensionContext): void {
     ctx.api.commands.register('usen.unstop.sync', update),
     ctx.api.scheduler.onJob('refresh', run),
     ctx.api.settings.onDidChange(() => {
+      apply().catch(report);
+    }),
+    // What you joined arrived from another device, or came back with a sign-in.
+    ctx.api.storage.synced.onDidChange(() => {
       apply().catch(report);
     }),
     ctx.api.views.onDidReceiveMessage(VIEW, receive),

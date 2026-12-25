@@ -9,6 +9,8 @@ export const EVENTS = {
     .object({ capabilities: z.array(z.string()), aclVersion: z.number() })
     .strict(),
   'settings.changed': z.object({ key: z.string(), value: z.unknown() }).strict(),
+  /** What the extension saved with `storage.synced` changed on another device, or came with a sign-in. */
+  'storage.changed': z.object({ scope: z.literal('synced') }).strict(),
   activate: z
     .object({
       reason: z.string(),

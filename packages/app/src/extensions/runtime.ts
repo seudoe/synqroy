@@ -784,6 +784,13 @@ export abstract class ExtensionRuntime {
   /** A hint only: the extension reads what it may see through `items.changesSince`. */
   onChange(batch: ChangeBatchDto): void {
     if (batch.entities.some((e) => e.type === 'grant')) this.permissionsChanged(batch.seq);
+    // What an extension saved for the person arrived from the account: only that extension hears.
+    const saved = new Set(
+      batch.entities.filter((e) => e.type === 'extData').map((e) => e.id.split('|')[0]),
+    );
+    for (const id of this.supervisor.activeIds()) {
+      if (saved.has(id)) this.supervisor.send(id, 'storage.changed', { scope: 'synced' });
+    }
     if (!batch.entities.some((e) => e.type === 'item')) return;
     for (const id of this.supervisor.activeIds()) {
       const approved = this.manager.state(id)?.approved;
