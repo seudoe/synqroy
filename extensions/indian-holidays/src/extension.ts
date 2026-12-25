@@ -1,114 +1,163 @@
-/** Holidays of India from Google's public calendar, as all-day entries. */
+/**
+ * Indian holidays as provided events: the same list for everyone, kept on the device, that only
+ * this extension can change. The holidays ship inside the package, so there is no network. Which
+ * ones appear is the person's choice, made in the tab this extension adds.
+ */
 import {
   isSynqroyError,
   time,
-  withRetry,
   type ExtensionContext,
-  type ItemInput,
-} from '@synqroy/sdk';
+  type ProvidedEvent,
+  type ProvidedResult,
+} from 'synqroy/sdk';
+import {
+  DEFAULT_FILTERS,
+  HOLIDAYS,
+  NATIONWIDE_COUNT,
+  OPTIONS,
+  describe,
+  readFilters,
+  select,
+  where,
+  type Filters,
+  type Holiday,
+  type Option,
+} from './filter.js';
 
-const FEED =
-  'https://calendar.google.com/calendar/ical/en.indian%23holiday%40group.v.calendar.google.com/public/basic.ics';
-const STATE = 'holidays';
+const ID = 'synqroy.indian-holidays';
+const TAB = `${ID}.filters`;
+const PAGE = `${ID}.main`;
+const COLLECTION = 'india';
+const PLACE = 'indian-holidays';
+/** What version 1 kept in storage: the ordinary events it had made. */
+const OLD_STATE = 'holidays';
 
-export interface Holiday {
-  readonly uid: string;
+export interface Row {
+  readonly id: string;
+  readonly date: string;
   readonly name: string;
-  readonly start: string;
-  readonly end: string;
-  readonly public: boolean;
+  readonly primary: string;
+  readonly where: string;
 }
 
-type Seen = Record<string, { id: string; hash: string }>;
-
-const day = (compact: string): string =>
-  `${compact.slice(0, 4)}-${compact.slice(4, 6)}-${compact.slice(6, 8)}`;
-
-const plain = (value: string): string => value.replace(/\\n/gi, '\n').replace(/\\([,;\\])/g, '$1');
-
-/** Only what this feed uses: whole-day events with a name and a kind. */
-export function readCalendar(ics: string): Holiday[] {
-  // Long lines are folded: a leading space continues the line above.
-  const lines = ics.replace(/\r?\n[ \t]/g, '').split(/\r?\n/);
-  const found: Holiday[] = [];
-  let event: Map<string, string> | undefined;
-  for (const line of lines) {
-    if (line === 'BEGIN:VEVENT') event = new Map();
-    else if (line === 'END:VEVENT') {
-      const uid = event?.get('UID');
-      const name = event?.get('SUMMARY');
-      const start = event?.get('DTSTART');
-      if (uid !== undefined && name !== undefined && /^\d{8}$/.test(start ?? '')) {
-        const first = day(start ?? '');
-        const last = event?.get('DTEND');
-        found.push({
-          uid,
-          name: plain(name),
-          start: first,
-          end: /^\d{8}$/.test(last ?? '') ? day(last ?? '') : '',
-          public: event?.get('DESCRIPTION')?.startsWith('Public holiday') === true,
-        });
-      }
-      event = undefined;
-    } else if (event !== undefined) {
-      const colon = line.indexOf(':');
-      const name = line.slice(0, colon).split(';')[0] ?? '';
-      if (colon > 0) event.set(name, line.slice(colon + 1));
+export type Message =
+  | {
+      readonly kind: 'tab';
+      readonly filters: Filters;
+      readonly options: {
+        readonly states: readonly Option[];
+        readonly primary: readonly Option[];
+        readonly types: readonly Option[];
+      };
+      readonly nationwide: number;
+      readonly total: number;
+      readonly matched: number;
+      /** The next few that match, from today. */
+      readonly next: readonly Row[];
     }
-  }
-  return found;
-}
+  | {
+      readonly kind: 'page';
+      readonly filters: Filters;
+      readonly total: number;
+      readonly matched: number;
+      readonly rows: readonly Row[];
+    };
 
-const itemFor = (h: Holiday): ItemInput => ({
-  title: h.name.slice(0, 200),
-  semanticType: 'event',
-  availability: 'free',
-  tags: [h.public ? 'holiday' : 'observance'],
-  temporal: time.allDay(h.start, h.end > h.start ? h.end : undefined),
+export type Request =
+  | { readonly type: 'load' }
+  | { readonly type: 'filters'; readonly filters: Filters }
+  | { readonly type: 'reset' }
+  | { readonly type: 'open' }
+  | { readonly type: 'refresh' };
+
+const row = (h: Holiday): Row => ({
+  id: h.id,
+  date: h.date,
+  name: h.name,
+  primary: h.primary,
+  where: where(h),
 });
 
-async function sync(ctx: ExtensionContext): Promise<number> {
-  const response = await ctx.api.network.fetch(FEED);
-  if (!response.ok) throw new Error(`The holiday calendar answered ${String(response.status)}.`);
-  const holidays = readCalendar(await response.text());
-  if (holidays.length === 0) throw new Error('The holiday calendar was empty.');
+const slug = (text: string): string => text.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
-  const observances = await ctx.api.settings.get<boolean>('observances');
-  const year = new Date().getFullYear();
-  const [from, to] = [`${String(year)}-01-01`, `${String(year + 2)}-01-01`];
-  const seen = (await ctx.api.storage.local.get<Seen>(STATE)) ?? {};
-  // Listed by the feed but switched off. Old years are not in this set, so they stay.
-  const unwanted = new Set<string>();
-  let added = 0;
+const eventFor = (h: Holiday): ProvidedEvent => ({
+  id: h.id,
+  title: h.name,
+  semanticType: 'event',
+  availability: 'free',
+  description: describe(h),
+  tags: ['holiday', slug(h.primary)],
+  temporal: time.allDay(h.date),
+});
 
-  try {
-    for (const h of holidays) {
-      if (h.start < from || h.start >= to) continue;
-      if (!h.public && !observances) {
-        unwanted.add(h.uid);
-        continue;
-      }
-      const input = itemFor(h);
-      const hash = JSON.stringify(input);
-      const before = seen[h.uid];
-      if (before?.hash === hash) continue;
-      const item = (await withRetry(() => ctx.api.items.upsert(h.uid, input))) as { id: string };
-      seen[h.uid] = { id: item.id, hash };
-      if (before === undefined) added += 1;
+/** Removes the ordinary events version 1 made, once; the holidays come back as provided. */
+async function retireOldEvents(ctx: ExtensionContext): Promise<void> {
+  const old = await ctx.api.storage.local.get<Record<string, { id: string }>>(OLD_STATE);
+  if (old === null) return;
+  for (const { id } of Object.values(old)) {
+    try {
+      await ctx.api.items.delete([id]);
+    } catch (error) {
+      // The person may have deleted it already.
+      if (!isSynqroyError(error) || error.code !== 'NOT_FOUND') throw error;
     }
-    for (const [uid, entry] of Object.entries(seen)) {
-      if (!unwanted.has(uid)) continue;
-      try {
-        await withRetry(() => ctx.api.items.delete([entry.id]));
-      } catch (error) {
-        if (!isSynqroyError(error) || error.code !== 'NOT_FOUND') throw error;
-      }
-      Reflect.deleteProperty(seen, uid);
-    }
-  } finally {
-    await ctx.api.storage.local.set(STATE, seen);
   }
-  return added;
+  await ctx.api.storage.local.delete(OLD_STATE);
+}
+
+const readSaved = async (ctx: ExtensionContext): Promise<Filters> =>
+  readFilters(await ctx.api.storage.local.get('filters'));
+
+/** What the app was last given, so that a redraw which changes nothing asks it nothing. */
+const given = new WeakMap<ExtensionContext, string>();
+
+/** Puts on the calendar what the filters let through. No network. */
+async function publish(ctx: ExtensionContext, filters: Filters): Promise<ProvidedResult | null> {
+  await retireOldEvents(ctx);
+  const events = select(filters).map(eventFor);
+  const next = JSON.stringify(events);
+  if (given.get(ctx) === next) return null;
+  // An empty list is on purpose here: the person chose filters that match nothing.
+  const result = await ctx.api.provided.set(COLLECTION, events, {
+    allowEmpty: true,
+    place: PLACE,
+  });
+  given.set(ctx, next);
+  return result;
+}
+
+const today = (): string => {
+  const d = new Date();
+  const two = (n: number): string => String(n).padStart(2, '0');
+  return `${String(d.getFullYear())}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+};
+
+function tabMessage(filters: Filters): Message {
+  const matched = select(filters);
+  const now = today();
+  return {
+    kind: 'tab',
+    filters,
+    options: OPTIONS,
+    nationwide: NATIONWIDE_COUNT,
+    total: HOLIDAYS.length,
+    matched: matched.length,
+    next: matched
+      .filter((h) => h.date >= now)
+      .slice(0, 5)
+      .map(row),
+  };
+}
+
+function pageMessage(filters: Filters): Message {
+  const matched = select(filters);
+  return {
+    kind: 'page',
+    filters,
+    total: HOLIDAYS.length,
+    matched: matched.length,
+    rows: matched.map(row),
+  };
 }
 
 /** A popup is a courtesy: the app limits how often they appear. */
@@ -121,25 +170,69 @@ async function say(ctx: ExtensionContext, text: string): Promise<void> {
 }
 
 export function activate(ctx: ExtensionContext): void {
-  let running: Promise<unknown> = Promise.resolve();
-  const run = (): Promise<number> => {
-    const next = running.then(() => sync(ctx));
-    running = next.catch(() => undefined);
+  let queue: Promise<unknown> = Promise.resolve();
+  // Everything that writes runs one at a time.
+  const serial = <T>(work: () => Promise<T>): Promise<T> => {
+    const next = queue.then(work);
+    queue = next.catch(() => undefined);
     return next;
   };
-  const quietly = (): void => {
-    run().catch((error: unknown) => {
-      ctx.api.log.warn(String(error));
+  const show = async (): Promise<void> => {
+    const filters = await readSaved(ctx);
+    await ctx.api.views.postMessage(TAB, tabMessage(filters));
+    await ctx.api.views.postMessage(PAGE, pageMessage(filters));
+  };
+  // Choices that arrive before the next run starts share it: ticking several boxes in a row must
+  // not rewrite the calendar once per box.
+  let waiting: Promise<void> | undefined;
+  const apply = (): Promise<void> => {
+    waiting ??= serial(async () => {
+      waiting = undefined;
+      await publish(ctx, await readSaved(ctx));
+      await show();
     });
+    return waiting;
+  };
+  const save = (filters: Filters): Promise<void> =>
+    serial(() => ctx.api.storage.local.set('filters', filters)).then(apply);
+  const report = (error: unknown): void => {
+    ctx.api.log.warn(String(error));
+  };
+
+  const receive = async (raw: unknown): Promise<void> => {
+    const request = raw as Request;
+    switch (request.type) {
+      case 'load':
+        await serial(show);
+        break;
+      case 'filters':
+        await save(readFilters(request.filters));
+        break;
+      case 'reset':
+        await save(DEFAULT_FILTERS);
+        break;
+      case 'open':
+        await ctx.api.views.reveal(PAGE);
+        await serial(show);
+        break;
+      case 'refresh': {
+        given.delete(ctx);
+        await apply();
+        await say(ctx, 'Indian holidays are up to date.');
+        break;
+      }
+    }
   };
 
   ctx.subscriptions.push(
-    ctx.api.commands.register('synqroy.indian-holidays.sync', async () => {
-      const added = await run();
-      await say(ctx, `Holidays are up to date. New: ${String(added)}.`);
+    ctx.api.commands.register('synqroy.indian-holidays.open', async () => {
+      await ctx.api.views.reveal(PAGE);
+      await serial(show);
     }),
-    ctx.api.scheduler.onJob('refresh', run),
-    ctx.api.settings.onDidChange(quietly),
+    ctx.api.commands.register('synqroy.indian-holidays.sync', () => receive({ type: 'refresh' })),
+    ctx.api.views.onDidReceiveMessage(TAB, receive),
+    ctx.api.views.onDidReceiveMessage(PAGE, receive),
   );
-  if (ctx.activationReason === 'onInstall') quietly();
+  // Every start puts the holidays back as they should be (a new year's file, an upgrade), cheaply.
+  apply().catch(report);
 }

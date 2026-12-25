@@ -1,80 +1,77 @@
 {
   "manifestVersion": 1,
   "id": "synqroy.indian-holidays",
-  "displayName": "Indian holidays",
-  "version": "1.1.0",
-  "description": "Public holidays and festivals of India.",
+  "displayName": "Indian Holidays",
+  "version": "2.0.0",
+  "description": "Public holidays and festivals of India for 2026 and 2027. Filter by state, kind and type.",
   "icon": "assets/icon.png",
   "license": "UNLICENSED",
   "engines": {
     "synqroy": ">=0.0.0",
-    "api": "^1.0.0"
+    "api": "^1.1.0"
   },
   "main": "dist/extension.js",
   "platforms": ["desktop"],
   "capabilities": {
     "required": [
       "commands",
-      "network",
       "storage",
-      "items.read.full",
-      "items.create",
-      "items.update",
+      "items.provide",
       "items.delete",
-      "scheduler.background"
+      "items.read.basic",
+      "views.main",
+      "views.sidebar"
     ]
   },
-  "network": {
-    "origins": ["https://calendar.google.com"]
-  },
-  "privacy": {
-    "transmits": [
-      {
-        "origin": "https://calendar.google.com",
-        "purpose": "Download the public holiday calendar",
-        "dataCategories": ["none"]
-      }
-    ]
-  },
-  "sharedData": [
-    {
-      "url": "https://calendar.google.com/calendar/ical/en.indian%23holiday%40group.v.calendar.google.com/public/basic.ics",
-      "maxAgeMinutes": 1440
-    }
-  ],
   "activationEvents": [
     "onInstall",
-    "onSettingChanged",
+    "onUpgrade",
     "onCommand:synqroy.indian-holidays.sync",
-    "onJob:refresh"
+    "onCommand:synqroy.indian-holidays.open",
+    "onView:synqroy.indian-holidays.main",
+    "onView:synqroy.indian-holidays.filters"
   ],
   "contributes": {
+    "places": [{ "id": "indian-holidays", "title": "Indian Holidays", "color": "auto" }],
     "commands": [
       {
+        "id": "synqroy.indian-holidays.open",
+        "category": "Indian Holidays",
+        "title": "Open holidays"
+      },
+      {
         "id": "synqroy.indian-holidays.sync",
-        "category": "Indian holidays",
+        "category": "Indian Holidays",
         "title": "Update now"
       }
     ],
-    "mount": {
-      "displayName": "Indian holidays"
-    },
-    "jobs": [
+    "views": [
       {
-        "id": "refresh",
-        "every": "P7D",
-        "requires": "network"
+        "id": "synqroy.indian-holidays.main",
+        "title": "Indian Holidays",
+        "location": "main",
+        "entry": "dist/ui/index.html"
+      },
+      {
+        "id": "synqroy.indian-holidays.filters",
+        "title": "Indian Holidays",
+        "location": "sidebar",
+        "entry": "dist/ui/index.html",
+        "icon": "assets/tab.svg"
       }
     ],
-    "settings": {
-      "type": "object",
-      "properties": {
-        "observances": {
-          "type": "boolean",
-          "title": "Also add festivals and observances",
-          "default": false
-        }
+    "statusBar": [
+      {
+        "id": "synqroy.indian-holidays.holidays",
+        "text": "Holidays",
+        "command": "synqroy.indian-holidays.open"
       }
+    ],
+    "activityBar": {
+      "id": "synqroy.indian-holidays.bar",
+      "title": "Indian Holidays",
+      "icon": "assets/tab.svg"
     }
-  }
+  },
+  "ui": ["dist/ui/index.html"]
 }

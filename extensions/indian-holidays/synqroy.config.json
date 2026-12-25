@@ -1,3 +1,4 @@
 {
-  "entry": "src/extension.ts"
+  "entry": "src/extension.ts",
+  "appPath": "../../apps/desktop"
 }

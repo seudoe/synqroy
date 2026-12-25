@@ -1,11 +1,12 @@
 {
   "name": "@synqroy/ext-indian-holidays",
-  "version": "1.0.0",
-  "description": "First-party extension: Indian public holidays.",
+  "version": "2.0.0",
+  "description": "First-party extension: Indian public holidays and festivals, filtered by state and type.",
   "private": true,
   "type": "module",
   "license": "UNLICENSED",
   "scripts": {
+    "data": "node scripts/build-data.mjs",
     "build": "synqroy build",
     "dev": "synqroy dev",
     "validate": "synqroy validate",
@@ -16,12 +17,10 @@
     "clean": "node ../../tools/scripts/rm.mjs dist coverage .turbo"
   },
   "dependencies": {
-    "@synqroy/sdk": "workspace:*"
+    "synqroy": "workspace:^"
   },
   "devDependencies": {
-    "@synqroy/cli": "workspace:*",
     "@synqroy/config": "workspace:*",
-    "@synqroy/test": "workspace:*",
     "@vitest/coverage-v8": "catalog:",
     "eslint": "catalog:",
     "typescript": "catalog:",
