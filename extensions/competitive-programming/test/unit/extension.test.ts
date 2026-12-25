@@ -194,6 +194,27 @@ describe('competitive programming', () => {
     expect(t.titles()).toEqual(ALL);
   });
 
+  it('puts what you took part in back on the calendar every time it starts, from what your account keeps', async () => {
+    const t = host();
+    await t.sync();
+    const view = 'usen.competitive-programming.main';
+    await t.mock.host.views.send(view, {
+      type: 'participated',
+      site: 'codeforces',
+      id: 'cf-1',
+      on: true,
+    });
+    await t.mock.host.idle();
+    expect(t.titles()).toContain('✓ Codeforces Round (Div. 2)');
+    // A new computer after a sign-in has the saved choices but none of the events.
+    await t.mock.ctx.api.provided.set('codeforces', [], { allowEmpty: true, place: 'codeforces' });
+    expect(t.titles()).not.toContain('✓ Codeforces Round (Div. 2)');
+    // The extension starts again (a new worker knows nothing it provided before).
+    activate({ ...t.mock.ctx, activationReason: 'onStartupFinished' });
+    await t.mock.host.idle();
+    expect(t.titles()).toContain('✓ Codeforces Round (Div. 2)');
+  });
+
   it('ticks only what you took part in, and ticks the rest again afterwards', async () => {
     const t = host();
     await t.sync();

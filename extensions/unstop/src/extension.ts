@@ -564,5 +564,8 @@ export function activate(ctx: ExtensionContext): void {
     ctx.api.views.onDidReceiveMessage(VIEW, receive),
     ctx.api.views.onDidReceiveMessage(TAB, receive),
   );
-  // Nothing is downloaded on install: there is nothing joined yet.
+  // Every start: what you joined is kept with your account, so put it back on the calendar (no
+  // network). This is what fills a new install, a new computer or the web after a sign-in. (The app
+  // starts the extension this way when it opens, and when your saved data arrives.)
+  if (ctx.activationReason === 'onStartupFinished') apply().catch(report);
 }

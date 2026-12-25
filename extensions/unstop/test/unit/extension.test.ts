@@ -254,6 +254,22 @@ describe('unstop', () => {
     expect(t.titles().every((x) => x.endsWith('Beta Hack'))).toBe(true);
   });
 
+  it('puts what you joined back on the calendar every time it starts, from what your account keeps', async () => {
+    const t = host();
+    await t.search();
+    await t.send({ type: 'join', kind: 'hackathons', id: 1, on: true });
+    const before = t.titles();
+    expect(before.length).toBeGreaterThan(0);
+    // A new computer after a sign-in has the saved list but none of the events.
+    const api = t.mock.ctx.api;
+    await api.provided.set('hackathons-1', [], { allowEmpty: true });
+    expect(t.titles()).toEqual([]);
+    // The extension starts again (a new worker knows nothing it provided before).
+    activate({ ...t.mock.ctx, activationReason: 'onStartupFinished' });
+    await t.mock.host.idle();
+    expect(t.titles()).toEqual(before);
+  });
+
   it('names each folder after its kind first, then the item', async () => {
     const t = host();
     await t.search();

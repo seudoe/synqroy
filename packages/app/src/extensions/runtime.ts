@@ -788,8 +788,19 @@ export abstract class ExtensionRuntime {
     const saved = new Set(
       batch.entities.filter((e) => e.type === 'extData').map((e) => e.id.split('|')[0]),
     );
-    for (const id of this.supervisor.activeIds()) {
-      if (saved.has(id)) this.supervisor.send(id, 'storage.changed', { scope: 'synced' });
+    const running = new Set(this.supervisor.activeIds());
+    for (const id of saved) {
+      if (id === undefined) continue;
+      if (running.has(id)) {
+        this.supervisor.send(id, 'storage.changed', { scope: 'synced' });
+      } else if (
+        this.manager.ids().includes(id) &&
+        this.manager.manifestOf(id)?.activationEvents.includes('onStartupFinished') === true
+      ) {
+        // Not running (a new sign-in, a new computer): start it, it rebuilds what it provides
+        // from what was just saved.
+        void this.activate(id, 'onStartupFinished');
+      }
     }
     if (!batch.entities.some((e) => e.type === 'item')) return;
     for (const id of this.supervisor.activeIds()) {

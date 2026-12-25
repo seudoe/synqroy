@@ -382,5 +382,8 @@ export function activate(ctx: ExtensionContext): void {
     ctx.api.views.onDidReceiveMessage(VIEW, receive),
     ctx.api.views.onDidReceiveMessage(TAB, receive),
   );
+  // Every start: put the contests you took part in (kept with your account) back on the calendar;
+  // a new install also fetches the contest lists.
   if (ctx.activationReason === 'onInstall') run().catch(report);
+  else if (ctx.activationReason === 'onStartupFinished') apply().catch(report);
 }
