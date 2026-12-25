@@ -65,7 +65,8 @@ const args = process.argv.slice(1);
 const hasFlag = (name: string): boolean => args.includes(`--${name}`);
 
 const safeMode = hasFlag('safe-mode');
-const startHidden = hasFlag('hidden');
+/** Started at login the app stays in the tray, unless a person has to choose an account first. */
+let startHidden = hasFlag('hidden');
 const options = launchOptions(args);
 const { developmentPaths, profileName } = options;
 // Before the single-instance lock, so a development window can run beside the everyday app.
@@ -478,6 +479,7 @@ if (!app.requestSingleInstanceLock()) {
     const userData = app.getPath('userData');
     const prepared =
       !options.isolated && profileName === 'default' ? prepareProfiles(userData) : undefined;
+    if (prepared?.mode === 'none') startHidden = false;
     const dir = join(userData, 'profiles', prepared?.profile ?? profileName);
     if (options.cleanProfile) rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
     const newProfile = !existsSync(dir);
@@ -538,7 +540,9 @@ if (!app.requestSingleInstanceLock()) {
               localExists: () => localExists(userData),
               request: (op) => {
                 requestOp(userData, op);
-                app.relaunch();
+                // The new process must show its window: a copy started at login carries `--hidden`,
+                // and relaunching with it would leave the next step waiting in the tray.
+                app.relaunch({ args: args.filter((a) => a !== '--hidden') });
                 app.exit(0);
               },
             },
